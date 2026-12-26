@@ -47,16 +47,17 @@ def repo(tmp_path: Path) -> Path:
         "raise SystemExit(0 if payload == 'good\\n' else 1)\n",
         encoding="utf-8",
     )
-    (root / ".pre-commit-config.yaml").write_text(
-        "repos:\n"
-        "  - repo: local\n"
-        "    hooks:\n"
-        "      - id: example-check\n"
-        "        name: canonical fixture check\n"
-        "        entry: python3 check.py\n"
-        "        language: system\n"
-        "        pass_filenames: false\n"
-        "        always_run: true\n",
+    (root / "prek.toml").write_text(
+        'minimum_prek_version = "0.6.0"\n'
+        "[[repos]]\n"
+        'repo = "local"\n'
+        "[[repos.hooks]]\n"
+        'id = "example-check"\n'
+        'name = "canonical fixture check"\n'
+        'entry = "python3 check.py"\n'
+        'language = "system"\n'
+        "pass_filenames = false\n"
+        "always_run = true\n",
         encoding="utf-8",
     )
     assert git(root, "add", ".").returncode == 0
@@ -67,7 +68,7 @@ def repo(tmp_path: Path) -> Path:
 def test_normal_bootstrap_installs_hooks_that_judge_an_ordinary_commit(repo: Path) -> None:
     installed = command(repo, "install")
     assert installed.returncode == 0, installed.stdout + installed.stderr
-    assert "0.5.5" in installed.stdout
+    assert "0.6.0" in installed.stdout
     for name in ("pre-commit", "pre-push"):
         hook = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-path", "hooks/" + name).stdout.strip())
         assert hook.is_file() and os.access(hook, os.X_OK)
@@ -301,9 +302,9 @@ def test_dependency_contract_requires_the_maintained_prek_pin(repo: Path, kind: 
     from tools.validate_skills import validate_requirements_dev_content
 
     content = (ROOT / "requirements-dev.txt").read_text()
-    changed = content.replace("prek==0.5.5\n", "" if kind == "missing" else "prek==0.5.6\n")
+    changed = content.replace("prek==0.6.0\n", "" if kind == "missing" else "prek==0.6.1\n")
     errors = validate_requirements_dev_content(changed)
-    assert any("prek==0.5.5" in error for error in errors)
+    assert any("prek==0.6.0" in error for error in errors)
 
 
 @pytest.mark.parametrize(
@@ -446,9 +447,9 @@ def test_native_package_admission_rejects_invalid_installations(tmp_path: Path, 
     binary.chmod(0o700)
     digest = base64.urlsafe_b64encode(hashlib.sha256(binary.read_bytes()).digest()).decode().rstrip("=")
     entry = SimpleNamespace(name="prek", hash=SimpleNamespace(mode="sha256", value=digest))
-    package = SimpleNamespace(version="0.5.5", files=[entry], locate_file=lambda _: binary)
+    package = SimpleNamespace(version="0.6.0", files=[entry], locate_file=lambda _: binary)
     if damage == "version":
-        package.version = "0.5.6"
+        package.version = "0.6.1"
     elif damage == "missing-binary":
         package.files = []
     elif damage == "record-hash":

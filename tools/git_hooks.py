@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from importlib.metadata import distribution
 from pathlib import Path
 
-VERSION = "0.5.5"
+VERSION = "0.6.0"
 STAGES = ("pre-commit", "pre-push")
 NATIVE_MARKER = b"# ID: 182c10f181da4464a3eec51b83331688"
 MAX_PACKET_BYTES = 1024 * 1024
@@ -230,7 +230,7 @@ def hook(stage: str, hooks: Path, args: list[str]) -> None:
             "--script-version",
             "4",
             f"--hook-type={stage}",
-            "--config=.pre-commit-config.yaml",
+            "--config=prek.toml",
             "--",
             *args,
         ],

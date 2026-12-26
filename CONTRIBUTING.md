@@ -46,7 +46,7 @@ native prek version. It copies the verified executable and a small runtime guard
 into the common Git directory, so the hooks do not depend on the temporary
 Python environment. Python 3 must remain available. Missing or changed engine
 bytes produce a configuration error; there is no fallback to another executable.
-The existing `.pre-commit-config.yaml` remains the check definition.
+The [prek.toml](prek.toml) file defines the checks.
 
 Worktrees sharing Git's default hook directory inherit this lifecycle. The
 installer respects `core.hooksPath`; when that setting selects a separate hook
