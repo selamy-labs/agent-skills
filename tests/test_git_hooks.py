@@ -251,14 +251,69 @@ def test_bootstrap_honors_configured_hook_directory(repo: Path) -> None:
 def test_fresh_linked_worktree_inherits_the_installed_lifecycle(repo: Path, tmp_path: Path) -> None:
     installed = command(repo, "install")
     assert installed.returncode == 0, installed.stdout + installed.stderr
+
     linked = tmp_path / "linked author"
     added = git(repo, "worktree", "add", "-b", "linked", str(linked))
     assert added.returncode == 0, added.stdout + added.stderr
-    (linked / "payload.txt").write_text("bad\n", encoding="utf-8")
-    assert git(linked, "add", "payload.txt").returncode == 0
-    rejected = git(linked, "commit", "-m", "test: inherited lifecycle")
+
+    legacy = tmp_path / "linked legacy"
+    added_legacy = git(repo, "worktree", "add", "-b", "legacy", str(legacy))
+    assert added_legacy.returncode == 0, added_legacy.stdout + added_legacy.stderr
+    (legacy / "prek.toml").unlink()
+    (legacy / ".pre-commit-config.yaml").write_text(
+        "repos:\n"
+        "  - repo: local\n"
+        "    hooks:\n"
+        "      - id: example-check\n"
+        "        name: legacy fixture check\n"
+        "        entry: python3 check.py\n"
+        "        language: system\n"
+        "        pass_filenames: false\n"
+        "        always_run: true\n",
+        encoding="utf-8",
+    )
+    assert git(legacy, "add", "-A").returncode == 0
+    assert git(legacy, "commit", "--no-verify", "-m", "test: pre-migration config").returncode == 0
+
+    for worktree, expected_name in ((linked, "canonical"), (legacy, "legacy")):
+        ran = git(worktree, "hook", "run", "pre-commit")
+        assert ran.returncode == 0, ran.stdout + ran.stderr
+        assert expected_name in ran.stdout + ran.stderr
+        assert (worktree / "canonical.trace").exists()
+
+        (worktree / "payload.txt").write_text("bad\n", encoding="utf-8")
+        assert git(worktree, "add", "payload.txt").returncode == 0
+        rejected = git(worktree, "commit", "-m", f"test: inherited {expected_name} lifecycle")
+        assert rejected.returncode != 0
+        assert "canonical check: bad" in rejected.stdout + rejected.stderr
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        (("prek.toml",), "prek.toml"),
+        ((".pre-commit-config.yaml",), ".pre-commit-config.yaml"),
+        (("prek.toml", ".pre-commit-config.yaml"), "prek.toml"),
+        ((), "prek.toml"),
+    ],
+)
+def test_hook_config_prefers_prek_toml_and_falls_back_to_legacy_yaml(
+    tmp_path: Path, files: tuple[str, ...], expected: str
+) -> None:
+    from tools import git_hooks
+
+    for name in files:
+        (tmp_path / name).write_text("", encoding="utf-8")
+    assert git_hooks.hook_config(tmp_path) == expected
+
+
+def test_hook_fails_when_neither_config_file_exists(repo: Path) -> None:
+    installed = command(repo, "install")
+    assert installed.returncode == 0, installed.stdout + installed.stderr
+    (repo / "prek.toml").unlink()
+    rejected = git(repo, "hook", "run", "pre-commit")
     assert rejected.returncode != 0
-    assert "canonical check: bad" in rejected.stdout + rejected.stderr
+    assert "prek.toml" in rejected.stdout + rejected.stderr
 
 
 def test_source_push_rejects_dirty_content_before_any_stage_verdict(repo: Path) -> None:
