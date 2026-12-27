@@ -1,4 +1,16 @@
 repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # v8.30.1
+    hooks:
+      - id: gitleaks
+        name: Detect hardcoded secrets (staged)
+        entry: gitleaks git --pre-commit --staged --redact=100 --no-banner --no-color --verbose --exit-code 1 --ignore-gitleaks-allow
+        stages: [pre-commit]
+      - id: gitleaks
+        alias: gitleaks-tree
+        name: Detect hardcoded secrets (tracked tree)
+        entry: gitleaks dir --redact=100 --no-banner --no-color --verbose --exit-code 1 --ignore-gitleaks-allow .
+        stages: [manual]
   # ruff is pinned (issue #101): `ruff format` output is version-dependent, so an unpinned formatter would cause drift
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.15.21
