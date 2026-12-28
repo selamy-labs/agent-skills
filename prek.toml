@@ -1,0 +1,66 @@
+minimum_prek_version = "0.6.0"
+
+[[repos]]
+repo = "builtin"
+hooks = [
+    { id = "trailing-whitespace" },
+    { id = "end-of-file-fixer" },
+    { id = "check-merge-conflict" },
+    { id = "check-added-large-files" },
+    { id = "check-yaml" },
+    { id = "check-json" },
+]
+
+[[repos]]
+repo = "local"
+
+# Keep both Ruff hooks pinned to the development requirements (issue #101).
+[[repos.hooks]]
+id = "ruff"
+name = "ruff check"
+entry = "ruff check --force-exclude"
+language = "python"
+additional_dependencies = ["ruff==0.15.21"]
+types_or = ["python", "pyi", "jupyter"]
+require_serial = true
+
+[[repos.hooks]]
+id = "ruff-format"
+name = "ruff format"
+entry = "ruff format --force-exclude"
+language = "python"
+additional_dependencies = ["ruff==0.15.21"]
+types_or = ["python", "pyi", "jupyter"]
+require_serial = true
+
+[[repos.hooks]]
+id = "lint-skills"
+name = "lint skills"
+entry = "python3 -B scripts/lint_skills.py"
+language = "system"
+pass_filenames = false
+always_run = true
+
+[[repos.hooks]]
+id = "security-scan"
+name = "security scan"
+entry = "python3 -B scripts/security_scan.py"
+language = "system"
+pass_filenames = false
+always_run = true
+
+[[repos.hooks]]
+id = "privacy-scan"
+name = "privacy scan"
+entry = "python3 -B scripts/privacy_scan.py"
+language = "system"
+pass_filenames = false
+always_run = true
+
+[[repos.hooks]]
+id = "public-api-stability"
+name = "public api stability"
+entry = "python3 -B scripts/public_api_stability.py"
+language = "system"
+pass_filenames = false
+always_run = true

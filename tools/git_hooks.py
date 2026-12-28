@@ -18,10 +18,11 @@ from contextlib import contextmanager
 from importlib.metadata import distribution
 from pathlib import Path
 
-VERSION = "0.5.5"
+VERSION = "0.6.0"
 STAGES = ("pre-commit", "pre-push")
 NATIVE_MARKER = b"# ID: 182c10f181da4464a3eec51b83331688"
 MAX_PACKET_BYTES = 1024 * 1024
+CONFIG_FILES = ("prek.toml", ".pre-commit-config.yaml")
 
 
 def git(*args: str) -> str:
@@ -198,6 +199,13 @@ def validate_push(args: list[str], packet: bytes) -> None:
         raise ValueError("Source push requires a clean checkout of the declared HEAD")
 
 
+def hook_config(root: Path) -> str:
+    for name in CONFIG_FILES:
+        if (root / name).is_file():
+            return name
+    return CONFIG_FILES[0]
+
+
 def hook(stage: str, hooks: Path, args: list[str]) -> None:
     state = Path(__file__).parent
     pin = state / "prek"
@@ -211,7 +219,8 @@ def hook(stage: str, hooks: Path, args: list[str]) -> None:
             raise ValueError("Changed pinned prek executable")
     except OSError as exc:
         raise ValueError("Missing pinned prek executable or digest") from exc
-    os.chdir(git("rev-parse", "--show-toplevel"))
+    root = Path(git("rev-parse", "--show-toplevel"))
+    os.chdir(root)
     if stage == "pre-push":
         packet = sys.stdin.buffer.read(MAX_PACKET_BYTES + 1)
         validate_push(args, packet)
@@ -230,7 +239,7 @@ def hook(stage: str, hooks: Path, args: list[str]) -> None:
             "--script-version",
             "4",
             f"--hook-type={stage}",
-            "--config=.pre-commit-config.yaml",
+            f"--config={hook_config(root)}",
             "--",
             *args,
         ],

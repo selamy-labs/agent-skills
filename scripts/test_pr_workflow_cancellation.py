@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import re
 import shlex
 import subprocess
+import tomllib
 from typing import Any
 
 import yaml
@@ -1099,9 +1100,11 @@ def _validate_pinned_ruff() -> None:
         if isinstance(s, dict)
     )
 
-    pre_commit = yaml.safe_load((REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
-    ruff_repo = next(r for r in pre_commit.get("repos", []) if "ruff-pre-commit" in r.get("repo", ""))
-    assert ruff_repo.get("rev") == "v0.15.21"
+    config = tomllib.loads((REPO_ROOT / "prek.toml").read_text(encoding="utf-8"))
+    local_hooks = {hook["id"]: hook for repo in config["repos"] if repo["repo"] == "local" for hook in repo["hooks"]}
+    for hook_id in ("ruff", "ruff-format"):
+        assert hook_id in local_hooks, f"Missing local prek hook: {hook_id}"
+        assert local_hooks[hook_id]["additional_dependencies"] == ["ruff==0.15.21"]
 
 
 def test_release_workflow_keeps_non_cancelling_serialisation() -> None:
