@@ -21,6 +21,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -2518,9 +2519,12 @@ def test_ruff_is_pinned_consistently_across_repo() -> None:
     test_steps = quality_doc["jobs"]["tests"]["steps"]
     assert any("requirements-dev.txt" in s.get("run", "") for s in test_steps if isinstance(s, dict))
 
-    pre_commit = yaml.safe_load((REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
-    ruff_repo = next(r for r in pre_commit.get("repos", []) if "ruff-pre-commit" in r.get("repo", ""))
-    assert ruff_repo.get("rev") == "v0.15.21"
+    config = tomllib.loads((REPO_ROOT / "prek.toml").read_text(encoding="utf-8"))
+    assert config["minimum_prek_version"] == "0.6.0"
+    local_hooks = {hook["id"]: hook for repo in config["repos"] if repo["repo"] == "local" for hook in repo["hooks"]}
+    for hook_id in ("ruff", "ruff-format"):
+        assert hook_id in local_hooks, f"Missing local prek hook: {hook_id}"
+        assert local_hooks[hook_id]["additional_dependencies"] == ["ruff==0.15.21"]
 
 
 def _find_setup_go_step(steps: list[Any]) -> dict[str, Any]:
@@ -2747,7 +2751,7 @@ def test_rule_c_declared_imports(
 
     req_file = tmp_path / "requirements-dev.txt"
     req_file.write_text(
-        "pytest==8.3.4\npytest-cov==6.0.0\npyyaml==6.0.1\nruff==0.15.21\nprek==0.5.5\n", encoding="utf-8"
+        "pytest==8.3.4\npytest-cov==6.0.0\npyyaml==6.0.1\nruff==0.15.21\nprek==0.6.0\n", encoding="utf-8"
     )
     pinned_dists = {"pytest", "pytest-cov", "pyyaml", "ruff"}
 
@@ -3041,28 +3045,28 @@ class TestR36RequirementsDevExactness:
         from tools.validate_skills import validate_requirements_dev_content
 
         canonical = (
-            "# Development dependencies\npytest==8.3.4\npytest-cov==6.0.0\npyyaml==6.0.1\nruff==0.15.21\nprek==0.5.5\n"
+            "# Development dependencies\npytest==8.3.4\npytest-cov==6.0.0\npyyaml==6.0.1\nruff==0.15.21\nprek==0.6.0\n"
         )
         assert validate_requirements_dev_content(canonical) == []
 
     def test_drifted_pin_fails(self) -> None:
         from tools.validate_skills import validate_requirements_dev_content
 
-        drifted = "pytest==8.3.41\npytest-cov==6.0.0\npyyaml==6.0.1\nruff==0.15.21\nprek==0.5.5\n"
+        drifted = "pytest==8.3.41\npytest-cov==6.0.0\npyyaml==6.0.1\nruff==0.15.21\nprek==0.6.0\n"
         errors = validate_requirements_dev_content(drifted)
         assert any("unexpected or drifted requirement: 'pytest==8.3.41'" in e for e in errors)
 
     def test_unpinned_line_fails(self) -> None:
         from tools.validate_skills import validate_requirements_dev_content
 
-        unpinned = "pytest\npytest-cov==6.0.0\npyyaml==6.0.1\nruff==0.15.21\nprek==0.5.5\n"
+        unpinned = "pytest\npytest-cov==6.0.0\npyyaml==6.0.1\nruff==0.15.21\nprek==0.6.0\n"
         errors = validate_requirements_dev_content(unpinned)
         assert any("requirement must use exact '==' pin: 'pytest'" in e for e in errors)
 
     def test_non_exact_operator_fails(self) -> None:
         from tools.validate_skills import validate_requirements_dev_content
 
-        gte = "pytest>=8.3.4\npytest-cov==6.0.0\npyyaml==6.0.1\nruff==0.15.21\nprek==0.5.5\n"
+        gte = "pytest>=8.3.4\npytest-cov==6.0.0\npyyaml==6.0.1\nruff==0.15.21\nprek==0.6.0\n"
         errors = validate_requirements_dev_content(gte)
         assert any("requirement must use exact '==' pin" in e for e in errors)
 
@@ -3082,14 +3086,14 @@ class TestR36RequirementsDevExactness:
     def test_option_or_flag_line_fails(self, option_line: str) -> None:
         from tools.validate_skills import validate_requirements_dev_content
 
-        content = f"{option_line}\npytest==8.3.4\npytest-cov==6.0.0\npyyaml==6.0.1\nruff==0.15.21\nprek==0.5.5\n"
+        content = f"{option_line}\npytest==8.3.4\npytest-cov==6.0.0\npyyaml==6.0.1\nruff==0.15.21\nprek==0.6.0\n"
         errors = validate_requirements_dev_content(content)
         assert any("disallowed option or flag" in e for e in errors)
 
     def test_missing_pin_fails(self) -> None:
         from tools.validate_skills import validate_requirements_dev_content
 
-        missing = "pytest==8.3.4\npytest-cov==6.0.0\nruff==0.15.21\nprek==0.5.5\n"
+        missing = "pytest==8.3.4\npytest-cov==6.0.0\nruff==0.15.21\nprek==0.6.0\n"
         errors = validate_requirements_dev_content(missing)
         assert any("missing expected requirement: 'pyyaml==6.0.1'" in e for e in errors)
 
@@ -4368,9 +4372,7 @@ class TestR43Hygiene:
         req_src = REPO_ROOT / "requirements-dev.txt"
         if req_src.is_file():
             (repo_dir / "requirements-dev.txt").write_text(req_src.read_text(encoding="utf-8"), encoding="utf-8")
-        pre_src = REPO_ROOT / ".pre-commit-config.yaml"
-        if pre_src.is_file():
-            (repo_dir / ".pre-commit-config.yaml").write_text(pre_src.read_text(encoding="utf-8"), encoding="utf-8")
+        shutil.copyfile(REPO_ROOT / "prek.toml", repo_dir / "prek.toml")
 
         return repo_dir
 
