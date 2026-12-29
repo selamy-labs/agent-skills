@@ -29,7 +29,7 @@ def git(*args: str) -> str:
     return os.fsdecode(subprocess.check_output(["git", *args]).removesuffix(b"\n"))
 
 
-def native_executable() -> Path:
+def native_executable(expected_sha256: str | None = None) -> Path:
     package = distribution("prek")
     if package.version != VERSION:
         raise ValueError(f"Install development requirements: prek=={VERSION} is required")
@@ -38,9 +38,12 @@ def native_executable() -> Path:
         raise ValueError("Installed prek native executable is missing or ambiguous")
     entry = binaries[0]
     binary = Path(package.locate_file(entry)).resolve()
-    digest = base64.urlsafe_b64encode(hashlib.sha256(binary.read_bytes()).digest()).decode().rstrip("=")
-    if not entry.hash or entry.hash.mode != "sha256" or digest != entry.hash.value:
+    digest = hashlib.sha256(binary.read_bytes())
+    record_hash = base64.urlsafe_b64encode(digest.digest()).decode().rstrip("=")
+    if not entry.hash or entry.hash.mode != "sha256" or record_hash != entry.hash.value:
         raise ValueError("Installed prek executable does not match its package RECORD")
+    if expected_sha256 is not None and digest.hexdigest() != expected_sha256:
+        raise ValueError("Installed prek executable does not match the approved SHA-256")
     if not os.access(binary, os.X_OK):
         raise ValueError("Installed prek executable is not executable")
     return binary
@@ -144,8 +147,8 @@ def install_native_hooks(binary: Path, common: Path, hooks: Path) -> None:
     print(f"Installed prek {VERSION} pre-commit and pre-push hooks")
 
 
-def install() -> None:
-    binary = native_executable()
+def install(expected_sha256: str | None = None) -> None:
+    binary = native_executable(expected_sha256)
     common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
     hooks = Path(git("rev-parse", "--path-format=absolute", "--git-path", "hooks"))
     with installation_lock(common):
@@ -249,7 +252,8 @@ def hook(stage: str, hooks: Path, args: list[str]) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("install")
+    setup = commands.add_parser("install")
+    setup.add_argument("--expected-sha256")
     runtime = commands.add_parser("hook")
     runtime.add_argument("stage", choices=STAGES)
     runtime.add_argument("hooks", type=Path)
@@ -257,7 +261,7 @@ def main() -> None:
     args = parser.parse_args()
     try:
         if args.command == "install":
-            install()
+            install(args.expected_sha256)
         else:
             hook(args.stage, args.hooks, args.args[1:] if args.args[:1] == ["--"] else args.args)
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:

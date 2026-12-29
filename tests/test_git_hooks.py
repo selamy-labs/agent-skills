@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import subprocess
 import sys
@@ -83,6 +84,18 @@ def test_normal_bootstrap_installs_hooks_that_judge_an_ordinary_commit(repo: Pat
     assert git(repo, "add", "payload.txt").returncode == 0
     corrected = git(repo, "commit", "--allow-empty", "-m", "test: corrected fixture")
     assert corrected.returncode == 0, corrected.stdout + corrected.stderr
+
+
+@pytest.mark.parametrize(("approved", "expected_status"), [(True, 0), (False, 1)])
+def test_install_checks_the_approved_binary_digest(repo: Path, approved: bool, expected_status: int) -> None:
+    from tools import git_hooks
+
+    binary = git_hooks.native_executable()
+    expected = hashlib.sha256(binary.read_bytes()).hexdigest() if approved else "0" * 64
+
+    result = command(repo, "install", "--expected-sha256", expected)
+
+    assert result.returncode == expected_status
 
 
 @pytest.mark.parametrize("damage", ["missing", "replaced"])

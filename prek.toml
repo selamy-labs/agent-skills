@@ -64,3 +64,30 @@ entry = "python3 -B scripts/public_api_stability.py"
 language = "system"
 pass_filenames = false
 always_run = true
+
+[[repos]]
+repo = "https://github.com/gitleaks/gitleaks"
+rev = "83d9cd684c87d95d656c1458ef04895a7f1cbd8e" # v8.30.1
+
+[[repos.hooks]]
+id = "gitleaks"
+name = "Detect hardcoded secrets (staged)"
+entry = "bash .github/scripts/secret-scan.sh staged"
+always_run = true
+stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "gitleaks"
+alias = "gitleaks-tree"
+name = "Detect hardcoded secrets (tracked snapshot)"
+entry = "bash .github/scripts/secret-scan.sh tree"
+always_run = true
+stages = ["manual"]
+
+[[repos.hooks]]
+id = "gitleaks"
+alias = "gitleaks-history"
+name = "Detect hardcoded secrets (commit range)"
+entry = "bash .github/scripts/secret-scan.sh history"
+always_run = true
+stages = ["manual"]
