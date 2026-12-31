@@ -1410,6 +1410,31 @@ ALLOWED_POST_INSTALL_USES: frozenset[str] = frozenset(
     }
 )
 
+JOB_ALLOWED_EXECUTABLES: dict[tuple[str, str], frozenset[str]] = {
+    (".github/workflows/quality.yaml", "quality"): frozenset({"python"}),
+    (".github/workflows/quality.yaml", "tests"): frozenset({"python", "pytest", "go"}),
+    (".github/workflows/release.yaml", "verify"): frozenset({"python", "python3", "pytest", "go", "git"}),
+    (".github/workflows/secret-scan.yml", "prek-secrets"): frozenset({"python", ".git/agent-skills-hooks/prek"}),
+}
+
+DEFAULT_NON_PRIVILEGED_EXECUTABLES: frozenset[str] = frozenset({"python", "python3", "pytest", "ruff", "go", "git"})
+
+ALLOWED_POST_INSTALL_PYTHON_MODULES: frozenset[str] = frozenset(
+    {
+        "ruff",
+        "pytest",
+        "unittest",
+        "tests.test_coverage_threshold",
+        "tools.git_hooks",
+    }
+)
+
+ALLOWED_POST_INSTALL_GO_SUBCOMMANDS: frozenset[str] = frozenset({"vet"})
+
+ALLOWED_POST_INSTALL_GIT_SUBCOMMANDS: frozenset[str] = frozenset(
+    {"merge-base", "status", "diff", "rev-parse", "ls-files"}
+)
+
 KNOWN_GITHUB_PERMISSION_SCOPES: frozenset[str] = frozenset(
     {
         "actions",
@@ -1980,11 +2005,86 @@ def _check_actions_only_job(steps: list[Any], job_name: str) -> list[str]:
     return errors
 
 
+def _allowed_executables_for_job(workflow_rel: str, job_name: str) -> frozenset[str]:
+    """Return the closed allowlist of post-install executables for a non-privileged job."""
+    return JOB_ALLOWED_EXECUTABLES.get((workflow_rel, job_name), DEFAULT_NON_PRIVILEGED_EXECUTABLES)
+
+
+def _is_repo_relative_py_script(target: str) -> bool:
+    """Return True if target is a safe repository-relative .py path."""
+    if not target.endswith(".py") or target.startswith(("-", "/")):
+        return False
+    return ".." not in Path(target).parts
+
+
+def _check_post_install_python_invocation(tokens: list[str], job_name: str, line: str) -> list[str]:
+    """Restrict post-install python invocations to allowlisted modules or repo-relative scripts."""
+    args = tokens[1:]
+    if args and args[0] == "-B":
+        args = args[1:]
+    if not args:
+        return [f"job '{job_name}' post-install python invocation missing target: {line!r}"]
+    if args[0] == "-m":
+        if len(args) >= 2 and args[1] in ALLOWED_POST_INSTALL_PYTHON_MODULES:
+            return []
+        module = args[1] if len(args) >= 2 else ""
+        return [f"job '{job_name}' post-install python -m uses unallowlisted module {module!r}: {line!r}"]
+    if _is_repo_relative_py_script(args[0]):
+        return []
+    return [f"job '{job_name}' post-install python invocation must run a local script or allowlisted module: {line!r}"]
+
+
+def _check_post_install_subcommand(tokens: list[str], job_name: str, line: str) -> list[str]:
+    """Restrict subcommands of multi-purpose allowlisted executables in post-install steps."""
+    head = tokens[0]
+    if head in ("python", "python3"):
+        return _check_post_install_python_invocation(tokens, job_name, line)
+    if head == "go":
+        if len(tokens) >= 2 and tokens[1] in ALLOWED_POST_INSTALL_GO_SUBCOMMANDS:
+            return []
+        return [f"job '{job_name}' post-install go command must use an allowlisted subcommand: {line!r}"]
+    if head == "git":
+        if len(tokens) >= 2 and tokens[1] in ALLOWED_POST_INSTALL_GIT_SUBCOMMANDS:
+            return []
+        return [f"job '{job_name}' post-install git command must use an allowlisted subcommand: {line!r}"]
+    return []
+
+
+def _check_post_install_run_line(line: str, job_name: str, allowed_executables: frozenset[str]) -> list[str]:
+    """Validate a single post-install run line against the job's executable allowlist."""
+    op_errors = check_banned_prefixes_and_operators(line)
+    if op_errors:
+        return op_errors
+    tokens = _parse_line_tokens(line)
+    if not tokens:
+        return []
+    if tokens[0] not in allowed_executables:
+        return [f"job '{job_name}' post-install step uses unallowlisted executable {tokens[0]!r}: {line!r}"]
+    return _check_post_install_subcommand(tokens, job_name, line)
+
+
+def _check_post_install_run_steps(
+    post_install_steps: list[tuple[int, dict[str, Any]]],
+    job_name: str,
+    workflow_rel: str,
+) -> list[str]:
+    """Enforce the per-job executable allowlist across all run steps after canonical install."""
+    allowed_executables = _allowed_executables_for_job(workflow_rel, job_name)
+    errors: list[str] = []
+    for _, step in post_install_steps:
+        for raw_line in str(step.get("run", "")).splitlines():
+            trimmed = raw_line.strip()
+            if trimmed and not trimmed.startswith("#"):
+                errors.extend(_check_post_install_run_line(trimmed, job_name, allowed_executables))
+    return errors
+
+
 def _check_regular_job_install_rule(
     job_name: str,
     steps: list[Any],
     job: dict[str, Any] | None = None,
     workflow_doc: dict[str, Any] | None = None,
+    workflow_rel: str = "",
 ) -> list[str]:
     """Validate Rule B for a regular (non-privileged) workflow job."""
     errors: list[str] = _check_job_and_workflow_context(job_name, job, workflow_doc)
@@ -2007,6 +2107,7 @@ def _check_regular_job_install_rule(
         errors.extend(_check_install_step_guards(first_step, job_name))
         errors.extend(_check_uses_ordering(steps, first_run_idx, job_name))
 
+    errors.extend(_check_post_install_run_steps(run_steps[1:], job_name, workflow_rel))
     return errors
 
 
@@ -2143,7 +2244,9 @@ def _check_job_install_rule(
     if not isinstance(steps, list):
         return [f"job '{job_name}' in '{workflow_rel}' must define steps"]
 
-    return _check_regular_job_install_rule(job_name, steps, job=job, workflow_doc=workflow_doc)
+    return _check_regular_job_install_rule(
+        job_name, steps, job=job, workflow_doc=workflow_doc, workflow_rel=workflow_rel
+    )
 
 
 def validate_workflow_install_steps(
