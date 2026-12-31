@@ -282,13 +282,13 @@ For cross-agent or ad-hoc installs, the [`skills`](https://github.com/vercel-lab
 CLI installs straight from this monorepo, no per-skill repo needed:
 
 ```bash
-npx skills add selamy-labs/agent-skills@v0.83.1            # add all skills
-npx skills add selamy-labs/agent-skills@v0.83.1 --list     # enumerate available skills
-npx skills add selamy-labs/agent-skills@v0.83.1 --skill <name>   # add a single skill
+npx skills add selamy-labs/agent-skills#v0.83.1            # add all skills
+npx skills add selamy-labs/agent-skills#v0.83.1 --list     # enumerate available skills
+npx skills add selamy-labs/agent-skills#v0.83.1 --skill <name>   # add a single skill
 ```
 
 It works across agents that read `SKILL.md` (Claude Code, Codex, and others).
-Every command above pins release tag `v0.83.1` (`selamy-labs/agent-skills@v0.83.1`)
+Every command above pins release tag `v0.83.1` (`selamy-labs/agent-skills#v0.83.1`)
 for reproducible installs; replace `v0.83.1` with another release tag when
 upgrading. The marketplace plugin above is the reproducible, pinned channel for
 the fleet; this CLI is the one-command path for everyone else. Same monorepo,
