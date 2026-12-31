@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "selamy-agent-skills",
-  "version": "0.0.0-dev",
+  "version": "0.83.1",
   "description": "Reusable public SKILL.md workflows for AI coding and operations agents.",
   "author": {
     "name": "Selamy Labs"
