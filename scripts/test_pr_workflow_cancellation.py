@@ -40,6 +40,7 @@ REQUIRED_RELEASE_SCANNERS = (
     "test_privacy_scan.py",
     "security_scan.py",
     "test_security_scan.py",
+    "check_apm_public_sources.py",
     "public_api_stability.py",
     "test_pr_workflow_cancellation.py",
     "test_semantic_release.py",
@@ -432,9 +433,14 @@ def _check_pip_tokens_contract(
     step_name: str,
     tokens: list[str],
 ) -> None:
-    assert tokens == ["python", "-m", "pip", "install", "-r", "requirements-dev.txt"], (
-        f"{path_name} job {job_name} step {step_name!r} must run canonical install: got {tokens!r}"
-    )
+    assert tokens == [
+        "python",
+        "-m",
+        "pip",
+        "install",
+        "-r",
+        "requirements-dev.txt",
+    ], f"{path_name} job {job_name} step {step_name!r} must run canonical install: got {tokens!r}"
     root_dir = Path(__file__).resolve().parents[1]
     assert validate_requirements_dev_file(root_dir / "requirements-dev.txt") == []
 
@@ -466,9 +472,12 @@ def _check_step_coe(path_name: str, job_name: str, step_name: str, step: dict[st
     coe = step.get("continue-on-error")
     if coe is not None:
         coe_str = str(coe).strip().lower()
-        assert coe is False or coe_str in ("false", "${{ false }}", '"false"', "'false'"), (
-            f"{path_name} job {job_name} step {step_name!r} must not have continue-on-error: {coe_str}"
-        )
+        assert coe is False or coe_str in (
+            "false",
+            "${{ false }}",
+            '"false"',
+            "'false'",
+        ), f"{path_name} job {job_name} step {step_name!r} must not have continue-on-error: {coe_str}"
 
 
 MANDATORY_QUALITY_JOB_SCRIPTS = (
@@ -477,6 +486,7 @@ MANDATORY_QUALITY_JOB_SCRIPTS = (
     "test_privacy_scan.py",
     "security_scan.py",
     "test_security_scan.py",
+    "check_apm_public_sources.py",
     "public_api_stability.py",
     "test_pr_workflow_cancellation.py",
     "test_semantic_release.py",
@@ -559,9 +569,12 @@ def _check_step_if(path_name: str, job_name: str, step_name: str, step: dict[str
     step_if = step.get("if")
     if step_if is not None:
         step_if_str = str(step_if).strip().lower()
-        assert step_if is not False and step_if_str not in ("false", "${{ false }}", '"false"', "'false'"), (
-            f"{path_name} job {job_name} step {step_name!r} must not have if: false"
-        )
+        assert step_if is not False and step_if_str not in (
+            "false",
+            "${{ false }}",
+            '"false"',
+            "'false'",
+        ), f"{path_name} job {job_name} step {step_name!r} must not have if: false"
     if _is_unconditional_step(job_name, step_name, run_cmd):
         assert step_if is None or not str(step_if).strip(), (
             f"{path_name} job {job_name} step {step_name!r} must be unconditional"
@@ -601,8 +614,9 @@ def _check_step_uses_inputs(
 ) -> None:
     if "quality" not in path_name or uses is None:
         return
-    if uses == "actions/checkout@v7.0.0":
-        assert step.get("with") is None, (
+    if uses in ("actions/checkout@v7.0.0", "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"):
+        allowed_with = ({"fetch-depth": 0},) if job_name == "quality" else (None, {"fetch-depth": 0})
+        assert step.get("with") in allowed_with, (
             f"{path_name} job {job_name} step {step_name!r} disallowed 'with:' on "
             f"actions/checkout: {step.get('with')!r}"
         )
@@ -659,15 +673,21 @@ def _check_job_flags(path_name: str, job_name: str, job: dict[str, Any]) -> None
     job_coe = job.get("continue-on-error")
     if job_coe is not None:
         job_coe_str = str(job_coe).strip().lower()
-        assert job_coe is False or job_coe_str in ("false", "${{ false }}", '"false"', "'false'"), (
-            f"{path_name} job {job_name} must not have continue-on-error: {job_coe_str}"
-        )
+        assert job_coe is False or job_coe_str in (
+            "false",
+            "${{ false }}",
+            '"false"',
+            "'false'",
+        ), f"{path_name} job {job_name} must not have continue-on-error: {job_coe_str}"
     job_if = job.get("if")
     if job_if is not None:
         job_if_str = str(job_if).strip().lower()
-        assert job_if is not False and job_if_str not in ("false", "${{ false }}", '"false"', "'false'"), (
-            f"{path_name} job {job_name} must not have if: false"
-        )
+        assert job_if is not False and job_if_str not in (
+            "false",
+            "${{ false }}",
+            '"false"',
+            "'false'",
+        ), f"{path_name} job {job_name} must not have if: false"
 
 
 def _find_job_primary_pip_step(path_name: str, job_name: str, job: dict[str, Any]) -> dict[str, Any] | None:
@@ -834,9 +854,12 @@ def _validate_release_gate_step_command(gate_step: dict[str, Any]) -> None:
     assert gate_step.get("if") is None or not str(gate_step.get("if")).strip(), (
         "release gate step must be unconditional"
     )
-    assert gate_step.get("continue-on-error") in (None, False, "false", "${{ false }}"), (
-        "release gate step must not specify continue-on-error"
-    )
+    assert gate_step.get("continue-on-error") in (
+        None,
+        False,
+        "false",
+        "${{ false }}",
+    ), "release gate step must not specify continue-on-error"
     run_cmd = gate_step.get("run", "")
     _validate_command_lines("release.yaml", "verify", "release gate", run_cmd)
     argvs = parse_and_validate_gate_command_lines("release gate", run_cmd)
@@ -851,9 +874,10 @@ def _validate_verify_permissions(verify: dict[str, Any]) -> None:
     assert "permissions" in verify, "verify job must declare permissions"
     verify_perms = verify["permissions"]
     assert isinstance(verify_perms, dict), "verify job must declare permissions mapping"
-    assert verify_perms == {"contents": "read", "checks": "read"}, (
-        f"verify job permissions must be exactly {{'contents': 'read', 'checks': 'read'}}, got: {verify_perms!r}"
-    )
+    assert verify_perms == {
+        "contents": "read",
+        "checks": "read",
+    }, f"verify job permissions must be exactly {{'contents': 'read', 'checks': 'read'}}, got: {verify_perms!r}"
 
 
 def _validate_verify_checkout(verify_steps: list[Any]) -> None:
@@ -876,9 +900,12 @@ def _validate_verify_ancestor(verify_steps: list[Any]) -> None:
     assert ancestor_step.get("if") is None or not str(ancestor_step.get("if")).strip(), (
         "ancestor check step must be unconditional"
     )
-    assert ancestor_step.get("continue-on-error") in (None, False, "false", "${{ false }}"), (
-        "ancestor check step must not specify continue-on-error"
-    )
+    assert ancestor_step.get("continue-on-error") in (
+        None,
+        False,
+        "false",
+        "${{ false }}",
+    ), "ancestor check step must not specify continue-on-error"
     _validate_command_lines("release.yaml", "verify", "ancestor check", ancestor_step.get("run", ""))
 
 
@@ -1030,38 +1057,55 @@ def _validate_release_publish_step_2(s2: Any) -> None:
     assert "env" not in s2, "release job step 2 must not declare env"
 
 
-def _validate_release_publish_step_3(s3: Any) -> None:
-    canonical_lines = [
-        'git config user.name "github-actions[bot]"',
-        'git config user.email "41898282+github-actions[bot]@users.noreply.github.com"',
-        'git tag -a "${{ steps.plan.outputs.next_tag }}" -F release-notes.md',
-        'git push origin "${{ steps.plan.outputs.next_tag }}"',
-    ]
+def _validate_release_publish_step_3_bundle(s3: Any) -> None:
+    expected_cmd = (
+        'python scripts/build_apm_bundle.py --output-dir dist --version "${{ steps.plan.outputs.next_tag }}"'
+        " --stamp-manifests"
+    )
     assert isinstance(s3, dict), "release job step 3 must be mapping"
-    assert s3.get("name") == "Create tag", "release job step 3 must be Create tag"
+    assert s3.get("name") == "Build APM bundle", "release job step 3 must be Build APM bundle"
     assert s3.get("if") == "steps.plan.outputs.release_needed == 'true'", "release job step 3 must check release_needed"
-    lines = [line.strip() for line in str(s3.get("run", "")).strip().splitlines() if line.strip()]
-    assert lines == canonical_lines, "release job step 3 must run exact canonical tag commands"
+    assert str(s3.get("run", "")).strip() == expected_cmd, "release job step 3 must run build_apm_bundle.py"
     assert "env" not in s3, "release job step 3 must not declare env"
 
 
-def _validate_release_publish_step_4(s4: Any) -> None:
-    expected_cmd = 'gh release create "${{ steps.plan.outputs.next_tag }}" --notes-file release-notes.md'
+def _validate_release_publish_step_4_tag(s4: Any) -> None:
+    canonical_lines = [
+        'git config user.name "github-actions[bot]"',
+        'git config user.email "41898282+github-actions[bot]@users.noreply.github.com"',
+        "git add apm.yml plugin.json .claude-plugin/marketplace.json",
+        'git commit -m "chore(release): stamp ${{ steps.plan.outputs.next_tag }}"',
+        'git tag -a "${{ steps.plan.outputs.next_tag }}" -F release-notes.md',
+        'git push origin "${{ steps.plan.outputs.next_tag }}"',
+    ]
     assert isinstance(s4, dict), "release job step 4 must be mapping"
-    assert s4.get("name") == "Create GitHub release", "release job step 4 must be Create GitHub release"
+    assert s4.get("name") == "Create tag", "release job step 4 must be Create tag"
     assert s4.get("if") == "steps.plan.outputs.release_needed == 'true'", "release job step 4 must check release_needed"
-    assert str(s4.get("run", "")).strip() == expected_cmd, "release job step 4 must run canonical gh release create"
-    assert s4.get("env") == {"GH_TOKEN": "${{ github.token }}"}, "release job step 4 env must be exactly GH_TOKEN"
+    lines = [line.strip() for line in str(s4.get("run", "")).strip().splitlines() if line.strip()]
+    assert lines == canonical_lines, "release job step 4 must run exact canonical tag commands"
+    assert "env" not in s4, "release job step 4 must not declare env"
+
+
+def _validate_release_publish_step_5_release(s5: Any) -> None:
+    expected_cmd = (
+        'gh release create "${{ steps.plan.outputs.next_tag }}" dist/*.zip dist/*.sha256 --notes-file release-notes.md'
+    )
+    assert isinstance(s5, dict), "release job step 5 must be mapping"
+    assert s5.get("name") == "Create GitHub release", "release job step 5 must be Create GitHub release"
+    assert s5.get("if") == "steps.plan.outputs.release_needed == 'true'", "release job step 5 must check release_needed"
+    assert str(s5.get("run", "")).strip() == expected_cmd, "release job step 5 must run canonical gh release create"
+    assert s5.get("env") == {"GH_TOKEN": "${{ github.token }}"}, "release job step 5 env must be exactly GH_TOKEN"
 
 
 def _validate_release_publish_steps(release_steps: list[Any]) -> None:
     assert isinstance(release_steps, list), "release job steps must be a list"
-    assert len(release_steps) == 5, f"release job must have exactly 5 canonical steps, got {len(release_steps)}"
+    assert len(release_steps) == 6, f"release job must have exactly 6 canonical steps, got {len(release_steps)}"
     _validate_release_publish_step_0(release_steps[0])
     _validate_release_publish_step_1(release_steps[1])
     _validate_release_publish_step_2(release_steps[2])
-    _validate_release_publish_step_3(release_steps[3])
-    _validate_release_publish_step_4(release_steps[4])
+    _validate_release_publish_step_3_bundle(release_steps[3])
+    _validate_release_publish_step_4_tag(release_steps[4])
+    _validate_release_publish_step_5_release(release_steps[5])
 
 
 def _validate_release_publish_job(release: dict[str, Any]) -> None:
@@ -1300,7 +1344,7 @@ def _test_mutants_release_publish_steps(release_path: Path) -> None:
     _assert_release_wf_mutant_fails(doc1, "appended step")
 
     doc2 = yaml.safe_load(release_path.read_text(encoding="utf-8"))
-    doc2["jobs"]["release"]["steps"][4]["run"] = "gh release create evil"
+    doc2["jobs"]["release"]["steps"][5]["run"] = "gh release create evil"
     _assert_release_wf_mutant_fails(doc2, "modified release cmd")
 
 
@@ -1659,7 +1703,7 @@ def _test_mutants_checkout_with_inputs(quality_path: Path) -> None:
         for with_dict in bad_with_inputs:
             doc = yaml.safe_load(quality_path.read_text(encoding="utf-8"))
             for step in doc["jobs"][target_job]["steps"]:
-                if step.get("uses") == "actions/checkout@v7.0.0":
+                if str(step.get("uses", "")).startswith("actions/checkout@"):
                     step["with"] = dict(with_dict)
             _assert_all_validators_reject(doc, f"checkout with {with_dict} in {target_job}")
 

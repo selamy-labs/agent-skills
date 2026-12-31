@@ -1,6 +1,6 @@
 ---
 name: source-history-decision-log
-description: Use before changing code with a history — especially fragile, recurring-issue, or high-stakes code. Mine the git/PR history as a decision log: learn why the code is the way it is and avoid repeating solved mistakes; reading history is how you iterate instead of re-deriving.
+description: "Use before changing code with a history — especially fragile, recurring-issue, or high-stakes code. Mine the git/PR history as a decision log: learn why the code is the way it is and avoid repeating solved mistakes; reading history is how you iterate instead of re-deriving."
 ---
 
 # Source-History Decision Log

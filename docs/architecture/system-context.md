@@ -8,7 +8,7 @@ well-formed, tested, and suitable for public use.
 C4Context
     title System Context for Agent Skills
     Person(contributor, "Contributor", "Authors and reviews repository changes")
-    System(catalog, "Agent Skills", "Publishes versioned skills and manifests")
+    System(catalog, "Agent Skills", "Publishes versioned skills as an Agent Plugins 1.0.0 bundle")
     System_Ext(hooks, "Local Git hooks", "Pinned native prek runs canonical checks")
     System_Ext(actions, "GitHub Actions", "Validates and releases content")
     System_Ext(agent, "Compatible agent tooling", "Installs and uses versioned skills")

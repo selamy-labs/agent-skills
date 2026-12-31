@@ -1,6 +1,6 @@
 ---
 name: product-loss-descent
-description: Use when iterating on a product, app, or codebase across multiple work sessions. Treat development like a training loop: define a measurable product loss, drive it monotonically down each epoch with NO regressions, and stop when loss plateaus.
+description: "Use when iterating on a product, app, or codebase across multiple work sessions. Treat development like a training loop: define a measurable product loss, drive it monotonically down each epoch with NO regressions, and stop when loss plateaus."
 ---
 
 # Product Loss Descent (PLD)

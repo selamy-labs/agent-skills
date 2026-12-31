@@ -21,10 +21,11 @@ jobs:
         .claude/**
         .claude-plugin/**
         .github/workflows/**
+        apm.yml
+        plugin.json
         skills/**
         tools/**
         scripts/**
-        mcp-servers.json
         pyproject.toml
         **/*.spec.md
       enforce: false

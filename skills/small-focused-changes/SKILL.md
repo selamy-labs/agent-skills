@@ -1,6 +1,6 @@
 ---
 name: small-focused-changes
-description: Use when planning or breaking down any change: a PR, a refactor, a feature, or a delegated unit of work. Bias toward small, single-concern changes with explicit dependencies and a clear revert plan.
+description: "Use when planning or breaking down any change: a PR, a refactor, a feature, or a delegated unit of work. Bias toward small, single-concern changes with explicit dependencies and a clear revert plan."
 ---
 
 # Small, Focused Changes

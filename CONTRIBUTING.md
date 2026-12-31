@@ -25,6 +25,30 @@ elsewhere until the name, frontmatter, structure, and behavior are settled.
 Do not publish slogans. Publish compact workflows, checklists, or verification
 rules that materially change the result.
 
+## Versioning And Generated Copies
+
+- **One version:** never hand-edit version numbers in `plugin.json`, `apm.yml`,
+  or `.claude-plugin/marketplace.json`. Untagged commits stay at `0.0.0-dev`;
+  the release workflow computes the next git tag from commits and stamps it
+  everywhere.
+- **Skill semver rules:**
+  - **Major (`!` / `BREAKING CHANGE:`):** remove or rename a skill, or make an
+    incompatible change to a skill script's inputs.
+  - **Minor (`feat:`):** add a new skill, add a new ability, or change a
+    skill's frontmatter `description:` (because that changes when agents
+    trigger the skill).
+  - **Patch (`fix:`, `perf:`, `refactor:`):** body wording fixes, bug fixes, or
+    quote-only YAML escaping fixes that leave the parsed `description:`
+    unchanged.
+  - **1.0.0:** the first Agent Plugins 1.0.0 release verified on all target
+    machines.
+- **Generated copies:** after adding or editing any `SKILL.md` or root
+  `plugin.json` metadata, run `python scripts/sync_generated_copies.py --write`
+  so `README.md` and derived manifests stay identical to their sources.
+- **No runtime self-modification:** skills are pinned and installed outside
+  running agent sessions; a running agent never installs or modifies its own
+  skills.
+
 ## Architecture Documentation
 
 Architecture diagrams MUST be updated in the same PR that changes the behavior

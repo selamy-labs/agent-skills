@@ -5,8 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import yaml
 
-from tools.naming import NAME_RE, parse_frontmatter, validate_all_skills, validate_skill
+from tools.naming import NAME_RE, SKILL_RE, parse_frontmatter, validate_all_skills, validate_skill
 
 
 def _skill(text: str, dirname: str = "my-skill") -> tuple[str, Path]:
@@ -90,6 +91,28 @@ class TestParseFrontmatter:
         with pytest.raises(ValueError, match="duplicate metadata key"):
             parse_frontmatter(text, Path("test"))
 
+    def test_unquoted_colon_in_description_rejected_by_strict_yaml(self) -> None:
+        text = "---\nname: my-skill\ndescription: Use when testing: strict YAML rejects unquoted colons.\n---\nBody."
+        with pytest.raises(ValueError, match="not valid strict YAML"):
+            parse_frontmatter(text, Path("test"))
+        errors = validate_skill(text, Path("skills/my-skill/SKILL.md"), set())
+        assert any("not valid strict YAML" in err for err in errors)
+
+    def test_quoted_colon_in_description_accepted(self) -> None:
+        text = '---\nname: my-skill\ndescription: "Use when testing: quoted colons parse cleanly."\n---\nBody.'
+        data = parse_frontmatter(text, Path("test"))
+        assert data["description"] == "Use when testing: quoted colons parse cleanly."
+
+    def test_trailing_quote_inside_unquoted_description_preserved(self) -> None:
+        text = '---\nname: my-skill\ndescription: Ask "where is the source?"\n---\nBody.'
+        data = parse_frontmatter(text, Path("test"))
+        assert data["description"] == 'Ask "where is the source?"'
+
+    def test_empty_frontmatter_rejected_as_non_mapping(self) -> None:
+        text = "---\n\n---\nBody."
+        with pytest.raises(ValueError, match="must parse as a YAML mapping"):
+            parse_frontmatter(text, Path("test"))
+
 
 class TestValidateSkill:
     def test_valid_skill(self) -> None:
@@ -159,6 +182,24 @@ class TestValidateAllSkills:
         errors, count = validate_all_skills(repo_root)
         assert count > 0
         assert errors == []
+
+    def test_all_real_skills_parse_with_strict_yaml(self, repo_root: Path) -> None:
+        skill_files = sorted((repo_root / "skills").glob("*/SKILL.md"))
+        assert skill_files
+        failures: list[str] = []
+        for skill_file in skill_files:
+            match = SKILL_RE.match(skill_file.read_text(encoding="utf-8"))
+            if not match:
+                failures.append(f"{skill_file.parent.name}: missing frontmatter")
+                continue
+            try:
+                parsed = yaml.safe_load(match.group("frontmatter"))
+            except yaml.YAMLError as exc:
+                failures.append(f"{skill_file.parent.name}: {exc}")
+                continue
+            if not isinstance(parsed, dict):
+                failures.append(f"{skill_file.parent.name}: frontmatter is not a YAML mapping")
+        assert failures == []
 
     def test_empty_dir_reports_no_skills(self, tmp_path: Path) -> None:
         (tmp_path / "skills").mkdir()

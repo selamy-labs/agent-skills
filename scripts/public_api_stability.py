@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guard public skill names against silent removal or rename."""
+"""Guard public skill names and descriptions against under-versioned changes."""
 
 from __future__ import annotations
 
@@ -8,6 +8,26 @@ import subprocess
 import sys
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[1]
+try:
+    from tools.skill_semver import (
+        BUMP_RANK,
+        SkillChangeSummary,
+        classify_git_skill_changes,
+        max_bump_for_commits,
+        validate_skill_semver_bump,
+    )
+except ModuleNotFoundError:
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from tools.skill_semver import (
+        BUMP_RANK,
+        SkillChangeSummary,
+        classify_git_skill_changes,
+        max_bump_for_commits,
+        validate_skill_semver_bump,
+    )
+
 VERSION_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 HEADER_RE = re.compile(r"^[a-z]+(?:\([^)]+\))?!:")
 
@@ -15,6 +35,7 @@ HEADER_RE = re.compile(r"^[a-z]+(?:\([^)]+\))?!:")
 def run_git(args: list[str], *, check: bool = True) -> str:
     result = subprocess.run(
         ["git", *args],
+        cwd=ROOT,
         check=False,
         text=True,
         capture_output=True,
@@ -51,15 +72,42 @@ def skill_names_at(ref: str) -> set[str]:
     return names
 
 
-def has_breaking_marker(base: str) -> bool:
+def _commits_since(base: str) -> list[tuple[str, str]]:
     raw = run_git(["log", "--format=%s%x1f%b%x1e", f"{base}..HEAD"])
+    commits: list[tuple[str, str]] = []
     for record in raw.split("\x1e"):
         if not record.strip():
             continue
         subject, _, body = record.partition("\x1f")
+        commits.append((subject.strip(), body.strip()))
+    return commits
+
+
+def has_breaking_marker(base: str) -> bool:
+    for subject, body in _commits_since(base):
         if HEADER_RE.match(subject) or "BREAKING CHANGE" in body:
             return True
     return False
+
+
+def has_minor_or_major_marker(base: str) -> bool:
+    bump = max_bump_for_commits(_commits_since(base))
+    return BUMP_RANK[bump] >= BUMP_RANK["minor"]
+
+
+def changed_skill_descriptions(base: str, head: str = "HEAD") -> list[str]:
+    """Return sorted skill names whose parsed frontmatter description changed between base and head."""
+    summary = classify_git_skill_changes(ROOT, base, head)
+    return list(summary.description_changed)
+
+
+def effective_bump_since(base: str) -> str | None:
+    """Compute the highest bump in base..HEAD using breaking and minor/major helpers."""
+    if has_breaking_marker(base):
+        return "major"
+    if has_minor_or_major_marker(base):
+        return "minor"
+    return max_bump_for_commits(_commits_since(base))
 
 
 def main() -> int:
@@ -70,28 +118,33 @@ def main() -> int:
 
     before = skill_names_at(base)
     after = skill_names_at("HEAD")
-    removed = sorted(before - after)
-    added = sorted(after - before)
+    removed = tuple(sorted(before - after))
+    added = tuple(sorted(after - before))
+    desc_changed = tuple(changed_skill_descriptions(base))
 
-    if not removed:
+    summary = SkillChangeSummary(
+        removed=removed,
+        added=added,
+        description_changed=desc_changed,
+        wording_only=(),
+    )
+
+    if not summary.removed and not summary.description_changed and not summary.added:
         print("public API stability check passed")
         return 0
 
-    if has_breaking_marker(base):
-        print(f"public API stability check passed with explicit breaking marker; removed={removed}, added={added}")
+    actual_bump = effective_bump_since(base)
+    errors = validate_skill_semver_bump(summary, actual_bump)
+    if not errors:
+        print(
+            "public API stability check passed "
+            f"(removed={list(removed)}, added={list(added)}, description_changed={list(desc_changed)})"
+        )
         return 0
 
     print("Public API stability check failed:", file=sys.stderr)
-    print(
-        "Skill removals or renames require an explicit major-release marker "
-        "(`!` in the conventional-commit header or `BREAKING CHANGE` in the body).",
-        file=sys.stderr,
-    )
-    for name in removed:
-        print(f"- removed skill: {name}", file=sys.stderr)
-    if added:
-        print(f"Added skills in this range: {', '.join(added)}", file=sys.stderr)
-        print("If this is a rename, publish a breaking release.", file=sys.stderr)
+    for err in errors:
+        print(f"- {err}", file=sys.stderr)
     return 1
 
 
