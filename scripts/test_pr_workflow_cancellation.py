@@ -615,16 +615,16 @@ def _check_step_uses_inputs(
 ) -> None:
     if "quality" not in path_name or uses is None:
         return
-    if uses in ("actions/checkout@v7.0.0", "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"):
+    if uses == "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1":
         allowed_with = ({"fetch-depth": 0},) if job_name == "quality" else (None, {"fetch-depth": 0})
         assert step.get("with") in allowed_with, (
             f"{path_name} job {job_name} step {step_name!r} disallowed 'with:' on "
             f"actions/checkout: {step.get('with')!r}"
         )
     elif str(uses).startswith("actions/setup-python@") or _is_pinned_action(uses, "actions/setup-python"):
-        assert _is_pinned_action(uses, "actions/setup-python") or str(uses).startswith(
-            "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1"
-        ), f"{path_name} job {job_name} step {step_name!r} setup-python must be pinned by SHA: {uses!r}"
+        assert _is_pinned_action(uses, "actions/setup-python"), (
+            f"{path_name} job {job_name} step {step_name!r} setup-python must be pinned by SHA: {uses!r}"
+        )
         assert step.get("with") == {"python-version": "3.12"}, (
             f"{path_name} job {job_name} step {step_name!r} invalid setup-python 'with:': "
             f"expected {{'python-version': '3.12'}}, got {step.get('with')!r}"
@@ -738,11 +738,10 @@ def _validate_job_level_keys(path_name: str, job_name: str, job: dict[str, Any])
     assert job.get("runs-on") == "ubuntu-latest", (
         f"{path_name} job '{job_name}' runs-on must be 'ubuntu-latest', got: {job.get('runs-on')!r}"
     )
-    if "timeout-minutes" in job:
-        timeout = job.get("timeout-minutes")
-        assert isinstance(timeout, int) and not isinstance(timeout, bool) and 5 <= timeout <= 60, (
-            f"{path_name} job '{job_name}' timeout-minutes must be an integer between 5 and 60, got: {timeout!r}"
-        )
+    timeout = job.get("timeout-minutes")
+    assert isinstance(timeout, int) and not isinstance(timeout, bool) and 5 <= timeout <= 60, (
+        f"{path_name} job '{job_name}' timeout-minutes must be an integer between 5 and 60, got: {timeout!r}"
+    )
     if "permissions" in job:
         perms = job.get("permissions")
         assert perms == {"contents": "read"}, (
@@ -1642,7 +1641,11 @@ def _test_mutant_python_c_bypass(quality_path: Path) -> None:
 
 def _test_mutant_stubbed_tests_job(quality_path: Path) -> None:
     stub_doc = yaml.safe_load(quality_path.read_text(encoding="utf-8"))
-    stub_doc["jobs"]["tests"] = {"runs-on": "ubuntu-latest", "steps": [{"uses": "actions/checkout@v7.0.0"}]}
+    stub_doc["jobs"]["tests"] = {
+        "runs-on": "ubuntu-latest",
+        "timeout-minutes": 20,
+        "steps": [{"uses": "actions/checkout@v7.0.0"}],
+    }
     try:
         validate_workflow_steps("quality.yaml", stub_doc)
         raise AssertionError("Expected stubbed tests job to fail")
