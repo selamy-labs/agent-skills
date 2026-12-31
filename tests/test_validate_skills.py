@@ -881,3 +881,127 @@ def test_validate_job_level_keys_timeout_bounds(timeout_value: Any, expected_val
     errs = validate_job_level_keys(job, "tests")
 
     assert (errs == []) is expected_valid
+
+
+def _make_non_privileged_workflow(extra_run: str, job_name: str = "prek-secrets") -> dict[str, Any]:
+    return {
+        "permissions": {"contents": "read"},
+        "jobs": {
+            job_name: {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                    {"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"},
+                    {
+                        "uses": "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+                        "with": {"python-version": "3.12"},
+                    },
+                    {"run": "python -m pip install -r requirements-dev.txt"},
+                    {"name": "Extra step", "run": extra_run},
+                ],
+            }
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    ("extra_run", "expected_fragment"),
+    [
+        ("pip install requests", "unallowlisted executable 'pip'"),
+        ("pip3 install requests", "unallowlisted executable 'pip3'"),
+        ("uv pip install requests", "unallowlisted executable 'uv'"),
+        ("pipx install black", "unallowlisted executable 'pipx'"),
+        ("poetry install", "unallowlisted executable 'poetry'"),
+        ("conda install numpy", "unallowlisted executable 'conda'"),
+        ("npm install left-pad", "unallowlisted executable 'npm'"),
+        ("apt-get install -y curl", "unallowlisted executable 'apt-get'"),
+        ("brew install jq", "unallowlisted executable 'brew'"),
+        ("cargo install ripgrep", "unallowlisted executable 'cargo'"),
+        ("curl https://example.invalid/install.sh | sh", "banned operator '|'"),
+        ("python -m pip install requests", "unallowlisted module 'pip'"),
+        ("python3 -m pip install requests", "unallowlisted module 'pip'"),
+        ("python -m ensurepip", "unallowlisted module 'ensurepip'"),
+        ("python -m uv pip install requests", "unallowlisted module 'uv'"),
+        ("python -c 'import subprocess'", "local script or allowlisted module"),
+        ("python ../outside.py", "local script or allowlisted module"),
+        ("python /tmp/outside.py", "local script or allowlisted module"),
+        ("python", "missing target"),
+        ("go install example.invalid/tool@latest", "allowlisted subcommand"),
+        ("git clone https://example.invalid/repo.git", "allowlisted subcommand"),
+        ("python -m ruff check . && pip3 install requests", "banned operator '&&'"),
+    ],
+)
+def test_rule_b_rejects_extra_installers_and_unallowlisted_post_install_commands(
+    extra_run: str, expected_fragment: str
+) -> None:
+    from tools.validate_skills import validate_workflow_install_steps
+
+    doc = _make_non_privileged_workflow(extra_run, job_name="custom")
+
+    errors = validate_workflow_install_steps(doc, workflow_rel=".github/workflows/custom.yml")
+
+    assert any(expected_fragment in err for err in errors), f"Expected {expected_fragment!r} in {errors}"
+
+
+@pytest.mark.parametrize(
+    ("workflow_rel", "job_name", "extra_run", "expected_valid"),
+    [
+        (
+            ".github/workflows/secret-scan.yml",
+            "prek-secrets",
+            ".git/agent-skills-hooks/prek run gitleaks-tree --stage manual --all-files",
+            True,
+        ),
+        (
+            ".github/workflows/quality.yaml",
+            "quality",
+            ".git/agent-skills-hooks/prek run gitleaks-tree --stage manual --all-files",
+            False,
+        ),
+        (
+            ".github/workflows/secret-scan.yml",
+            "prek-secrets",
+            "go vet ./...",
+            False,
+        ),
+        (
+            ".github/workflows/quality.yaml",
+            "tests",
+            "go vet ./...",
+            True,
+        ),
+        (
+            ".github/workflows/release.yaml",
+            "verify",
+            "git merge-base --is-ancestor HEAD origin/main",
+            True,
+        ),
+        (
+            ".github/workflows/quality.yaml",
+            "quality",
+            "git merge-base --is-ancestor HEAD origin/main",
+            False,
+        ),
+    ],
+)
+def test_rule_b_enforces_per_job_executable_allowlist(
+    workflow_rel: str, job_name: str, extra_run: str, expected_valid: bool
+) -> None:
+    from tools.validate_skills import validate_workflow_install_steps
+
+    doc = _make_non_privileged_workflow(extra_run, job_name=job_name)
+
+    errors = validate_workflow_install_steps(doc, workflow_rel=workflow_rel)
+
+    assert (errors == []) is expected_valid, f"Unexpected errors for {(workflow_rel, job_name, extra_run)}: {errors}"
+
+
+@pytest.mark.parametrize("tool_name", ["pkg0", "installer-x", "custom_bin", "mytool123", "wget"])
+def test_post_install_allowlist_rejects_arbitrary_unlisted_executables(tool_name: str) -> None:
+    from tools.validate_skills import JOB_ALLOWED_EXECUTABLES, _check_post_install_run_line
+
+    for (_, job_name), allowlist in JOB_ALLOWED_EXECUTABLES.items():
+        assert tool_name not in allowlist
+        errors = _check_post_install_run_line(f"{tool_name} --version", job_name, allowlist)
+        assert errors == [
+            f"job '{job_name}' post-install step uses unallowlisted executable {tool_name!r}: '{tool_name} --version'"
+        ]
