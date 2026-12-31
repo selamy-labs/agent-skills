@@ -1408,6 +1408,9 @@ JOB_ALLOWED_EXECUTABLES: dict[tuple[str, str], frozenset[str]] = {
     (".github/workflows/quality.yaml", "tests"): frozenset({"python", "pytest", "go"}),
     (".github/workflows/release.yaml", "verify"): frozenset({"python", "python3", "pytest", "go", "git"}),
     (".github/workflows/secret-scan.yml", "prek-secrets"): frozenset({"python", ".git/agent-skills-hooks/prek"}),
+    (".github/workflows/bazel-bundle.yml", "same-bundle"): frozenset(
+        {"python3", "bazelisk", "mkdir", "unzip", "tar", "git"}
+    ),
 }
 
 DEFAULT_NON_PRIVILEGED_EXECUTABLES: frozenset[str] = frozenset({"python", "python3", "pytest", "ruff", "go", "git"})
