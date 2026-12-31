@@ -937,11 +937,10 @@ def _validate_quality_workflow_job_header(job_key: str, job: dict[str, Any]) -> 
     assert job.get("runs-on") == "ubuntu-latest", (
         f"quality.yaml job '{job_key}' runs-on must be 'ubuntu-latest', got: {job.get('runs-on')!r}"
     )
-    if "timeout-minutes" in job:
-        timeout = job.get("timeout-minutes")
-        assert isinstance(timeout, int) and not isinstance(timeout, bool) and 5 <= timeout <= 60, (
-            f"quality.yaml job '{job_key}' timeout-minutes must be an integer between 5 and 60, got: {timeout!r}"
-        )
+    timeout = job.get("timeout-minutes")
+    assert isinstance(timeout, int) and not isinstance(timeout, bool) and 5 <= timeout <= 60, (
+        f"quality.yaml job '{job_key}' timeout-minutes must be an integer between 5 and 60, got: {timeout!r}"
+    )
     if "permissions" in job:
         perms = job.get("permissions")
         assert perms == {"contents": "read"}, (

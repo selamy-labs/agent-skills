@@ -738,11 +738,10 @@ def _validate_job_level_keys(path_name: str, job_name: str, job: dict[str, Any])
     assert job.get("runs-on") == "ubuntu-latest", (
         f"{path_name} job '{job_name}' runs-on must be 'ubuntu-latest', got: {job.get('runs-on')!r}"
     )
-    if "timeout-minutes" in job:
-        timeout = job.get("timeout-minutes")
-        assert isinstance(timeout, int) and not isinstance(timeout, bool) and 5 <= timeout <= 60, (
-            f"{path_name} job '{job_name}' timeout-minutes must be an integer between 5 and 60, got: {timeout!r}"
-        )
+    timeout = job.get("timeout-minutes")
+    assert isinstance(timeout, int) and not isinstance(timeout, bool) and 5 <= timeout <= 60, (
+        f"{path_name} job '{job_name}' timeout-minutes must be an integer between 5 and 60, got: {timeout!r}"
+    )
     if "permissions" in job:
         perms = job.get("permissions")
         assert perms == {"contents": "read"}, (
@@ -1636,7 +1635,11 @@ def _test_mutant_python_c_bypass(quality_path: Path) -> None:
 
 def _test_mutant_stubbed_tests_job(quality_path: Path) -> None:
     stub_doc = yaml.safe_load(quality_path.read_text(encoding="utf-8"))
-    stub_doc["jobs"]["tests"] = {"runs-on": "ubuntu-latest", "steps": [{"uses": "actions/checkout@v7.0.0"}]}
+    stub_doc["jobs"]["tests"] = {
+        "runs-on": "ubuntu-latest",
+        "timeout-minutes": 20,
+        "steps": [{"uses": "actions/checkout@v7.0.0"}],
+    }
     try:
         validate_workflow_steps("quality.yaml", stub_doc)
         raise AssertionError("Expected stubbed tests job to fail")
