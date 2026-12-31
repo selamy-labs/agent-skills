@@ -978,10 +978,9 @@ def validate_job_level_keys(job: dict[str, Any], job_name: str) -> list[str]:
     runs_on = job.get("runs-on")
     if runs_on != "ubuntu-latest":
         errors.append(f"job '{job_name}' runs-on must be 'ubuntu-latest', got: {runs_on!r}")
-    if "timeout-minutes" in job:
-        timeout = job.get("timeout-minutes")
-        if not (isinstance(timeout, int) and not isinstance(timeout, bool) and 5 <= timeout <= 60):
-            errors.append(f"job '{job_name}' timeout-minutes must be an integer between 5 and 60, got: {timeout!r}")
+    timeout = job.get("timeout-minutes")
+    if not (isinstance(timeout, int) and not isinstance(timeout, bool) and 5 <= timeout <= 60):
+        errors.append(f"job '{job_name}' timeout-minutes must be an integer between 5 and 60, got: {timeout!r}")
     if "permissions" in job:
         perms = job.get("permissions")
         if perms != {"contents": "read"}:

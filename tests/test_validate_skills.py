@@ -31,6 +31,7 @@ QUALITY_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "quality.yaml"
 def _make_valid_job() -> dict[str, Any]:
     return {
         "runs-on": "ubuntu-latest",
+        "timeout-minutes": 20,
         "steps": [
             {"uses": "actions/checkout@v7.0.0"},
             {
@@ -823,3 +824,60 @@ def test_validate_job_gates_verify_permissions() -> None:
     job["permissions"]["actions"] = "write"
     errs = validate_job_gates(job, "verify")
     assert any("job 'verify' permissions must be {'contents': 'read', 'checks': 'read'}" in e for e in errs)
+
+
+@pytest.mark.parametrize(
+    ("job_key", "expected_name", "expected_timeout"),
+    [
+        ("quality", "Skill Quality And Privacy", 5),
+        ("tests", "Tests", 20),
+    ],
+)
+def test_quality_workflow_required_jobs_declare_measured_timeouts(
+    job_key: str, expected_name: str, expected_timeout: int
+) -> None:
+    doc = yaml.safe_load(QUALITY_WORKFLOW_PATH.read_text(encoding="utf-8"))
+
+    job = doc["jobs"][job_key]
+
+    assert (job.get("name"), job.get("timeout-minutes"), doc["concurrency"]["cancel-in-progress"]) == (
+        expected_name,
+        expected_timeout,
+        "${{ github.event_name == 'pull_request' }}",
+    )
+
+
+@pytest.mark.parametrize("job_key", ["quality", "tests"])
+def test_validate_quality_workflow_rejects_missing_timeout(job_key: str) -> None:
+    doc = yaml.safe_load(QUALITY_WORKFLOW_PATH.read_text(encoding="utf-8"))
+    doc["jobs"][job_key].pop("timeout-minutes", None)
+
+    errs = validate_quality_workflow(doc)
+
+    assert any(f"job '{job_key}' timeout-minutes must be an integer between 5 and 60" in e for e in errs)
+
+
+@pytest.mark.parametrize(
+    ("timeout_value", "expected_valid"),
+    [
+        (None, False),
+        (False, False),
+        (True, False),
+        ("20", False),
+        (4, False),
+        (5, True),
+        (20, True),
+        (60, True),
+        (61, False),
+    ],
+)
+def test_validate_job_level_keys_timeout_bounds(timeout_value: Any, expected_valid: bool) -> None:
+    from tools.validate_skills import validate_job_level_keys
+
+    job: dict[str, Any] = {"runs-on": "ubuntu-latest", "steps": []}
+    if timeout_value is not None:
+        job["timeout-minutes"] = timeout_value
+
+    errs = validate_job_level_keys(job, "tests")
+
+    assert (errs == []) is expected_valid
