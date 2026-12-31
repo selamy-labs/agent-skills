@@ -390,7 +390,7 @@ def test_validate_release_scanners_missing_one() -> None:
             "missing required real bundle verification step",
         ),
         (
-            'python scripts/build_apm_bundle.py --output-dir dist --version "v0.0.1"',
+            'python3 -B scripts/build_apm_bundle.py --output-dir dist --version "v0.0.1"',
             {},
             "missing required real bundle verification step",
         ),

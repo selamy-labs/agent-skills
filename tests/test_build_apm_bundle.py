@@ -243,7 +243,7 @@ def test_workflow_release_command_runs_from_repo_root_with_relative_dist(
     workflow_cmd = str(doc["jobs"]["release"]["steps"][3]["run"]).strip()
     rendered_cmd = workflow_cmd.replace(build_apm_bundle.RELEASE_TAG_EXPRESSION, "v0.83.0")
     tokens = shlex.split(rendered_cmd)
-    assert tokens[:2] == ["python", "scripts/build_apm_bundle.py"]
+    assert tokens[:3] == ["python3", "-B", "scripts/build_apm_bundle.py"]
 
     monkeypatch.chdir(repo_root)
     monkeypatch.setattr(build_apm_bundle, "ROOT", repo_root)
@@ -254,7 +254,7 @@ def test_workflow_release_command_runs_from_repo_root_with_relative_dist(
         lambda _url, target: (Path(target).write_bytes(source_tar.read_bytes()), None),
     )
 
-    rc = build_apm_bundle.main(tokens[2:])
+    rc = build_apm_bundle.main(tokens[3:])
 
     assert rc == 0
     dist_dir = repo_root / "dist"

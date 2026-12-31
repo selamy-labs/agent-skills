@@ -73,7 +73,7 @@ jobs:
           python3 -B scripts/test_pr_workflow_cancellation.py
           python3 -B scripts/test_semantic_release.py
       - name: Verify real APM bundle build
-        run: python scripts/build_apm_bundle.py --output-dir dist --version "v0.0.1" --stamp-manifests
+        run: python3 -B scripts/build_apm_bundle.py --output-dir dist --version "v0.0.1" --stamp-manifests
       - name: Enforce Release Gate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -105,7 +105,7 @@ jobs:
         run: python scripts/semantic_release.py --notes-file release-notes.md
       - name: Build APM bundle
         if: steps.plan.outputs.release_needed == 'true'
-        run: python scripts/build_apm_bundle.py --output-dir dist --version "${{ steps.plan.outputs.next_tag }}" --stamp-manifests
+        run: python3 -B scripts/build_apm_bundle.py --output-dir dist --version "${{ steps.plan.outputs.next_tag }}" --stamp-manifests
       - name: Create tag
         if: steps.plan.outputs.release_needed == 'true'
         run: |

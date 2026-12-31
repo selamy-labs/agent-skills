@@ -37,7 +37,7 @@ PRIVATE_TERMS_ENV = "APM_PRIVATE_TERMS_FILE"
 RELEASE_TAG_EXPRESSION = "${{ steps.plan.outputs.next_tag }}"
 VERIFY_BUNDLE_VERSION = "v0.0.1"
 RELEASE_BUNDLE_CMD_TEMPLATE = (
-    'python scripts/build_apm_bundle.py --output-dir dist --version "{version}" --stamp-manifests'
+    'python3 -B scripts/build_apm_bundle.py --output-dir dist --version "{version}" --stamp-manifests'
 )
 
 
