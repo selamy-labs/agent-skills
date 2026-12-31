@@ -1046,3 +1046,14 @@ def test_validate_job_gates_rejects_mutable_or_superseded_action_pins(step_idx: 
     errs = validate_job_gates(job, "tests")
 
     assert any("unrecognized uses action" in e for e in errs), f"Expected rejection for {bad_uses}, got: {errs}"
+
+
+def test_rule_b_rejects_post_install_step_shell_override() -> None:
+    from tools.validate_skills import validate_workflow_install_steps
+
+    doc = _make_non_privileged_workflow("python -m ruff check .", job_name="custom")
+    doc["jobs"]["custom"]["steps"][-1]["shell"] = "npm install x {0}"
+
+    errors = validate_workflow_install_steps(doc, workflow_rel=".github/workflows/custom.yml")
+
+    assert any("disallowed shell override" in err for err in errors), f"Expected shell override error in {errors}"

@@ -2065,6 +2065,7 @@ def _check_post_install_run_steps(
     allowed_executables = _allowed_executables_for_job(workflow_rel, job_name)
     errors: list[str] = []
     for _, step in post_install_steps:
+        errors.extend(validate_shell_configuration(f"step {step.get('name', '<unnamed>')!r} in '{job_name}'", step))
         for raw_line in str(step.get("run", "")).splitlines():
             trimmed = raw_line.strip()
             if trimmed and not trimmed.startswith("#"):
