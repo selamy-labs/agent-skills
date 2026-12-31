@@ -72,7 +72,7 @@ A focused, deterministic, zero-daemon executable workflow-management module `ski
 
 3. **`record-implementation` (`record_implementation`)**:
    - Binds implementation round, commit SHA, tree SHA, parent SHA, patch/bundle/receipt artifacts, and gate results (`test_exit_code == 0`) to an active claim.
-   - Verifies the live git repository at `worktree` (`git rev-parse HEAD`, `git rev-parse HEAD^{tree}`, `git rev-parse HEAD^`, `git rev-list --count base_sha..HEAD`, and commit identity `selamy-labs-bot`).
+   - Verifies the live git repository at `worktree` (`git rev-parse HEAD`, `git rev-parse HEAD^{tree}`, `git rev-parse HEAD^`, `git rev-list --count base_sha..HEAD`, and caller-supplied approved commit identity via `--approved-identity` or `DELIVERY_CONTROL_APPROVED_IDENTITIES`, failing closed when absent).
    - Refuses on git mismatches (`HEAD_MISMATCH`, `TREE_MISMATCH`, `BASE_SHA_DRIFT`, `NON_SINGLE_COMMIT_RANGE`, `INVALID_COMMIT_IDENTITY`), artifact hash mismatches (`ARTIFACT_HASH_MISMATCH`), or missing mandatory gates (`MISSING_MANDATORY_GATE`).
    - Automatically invalidates prior reviews and transitions if `commit_sha` or `tree_sha` differs from previous candidate revision.
    - Advances stage to `review` and records durable implementation receipt.
@@ -118,7 +118,7 @@ A focused, deterministic, zero-daemon executable workflow-management module `ski
    - Executes guarded side effects (`push`, `publish_pr`, `merge_pr`, `complete_spec_task`) through maintained helpers with provider reconciliation.
    - Pre-effect guards: Validates claim freshness, live git revision matching qualified candidate, 3 unanimous `SHIP` reviews, mandatory gates, live primary operator approval verification on disk (checking hash match and absence of withdrawal markers), exact-head CI, and approved bot identity (for `merge_pr`).
    - Provider-authoritative merge CI: Evaluates `provider_checks` (`statusCheckRollup` from `gh pr view`). Requires non-empty, green rollup (`MISSING_EXACT_HEAD_CI`). Caller `ci_checks` cannot override provider CI and must explicitly match `commit_sha`.
-   - Provider actor identity verification: Calls `gh api user` and enforces actor identity matching `ALLOWED_MERGE_IDENTITIES` (`selamy-labs-bot`), refusing unauthorized human/bot actors with `DISALLOWED_MERGE_IDENTITY`.
+   - Provider actor identity verification: Calls `gh api user` and enforces caller-supplied merge actor identity (`--merge-identity` checked against `--allowed-merge-identity` or `DELIVERY_CONTROL_ALLOWED_MERGE_IDENTITIES`, failing closed when absent), refusing unauthorized or unconfigured actors with `DISALLOWED_MERGE_IDENTITY`.
    - Already-merged reconciliation verification: Verifies `headRefOid == commit_sha` and valid provider CI before returning reconciled success, recording `merge_commit_sha`.
    - Revision-bound transitions: Requires prior transitions matching `required_completion_action` bound to the current candidate commit and tree (`MISSING_TRANSITION_EVIDENCE`).
    - Updates `coordinator-status.json` with truthful CI/branch protection projection and writes durable transition receipts.

@@ -231,7 +231,7 @@ class PreflightTests(PreflightTestBase):
         self.assertIn("ACTION_COLLECTIONS_MISSING", self.codes(result))
 
     def test_human_collection_without_items_is_valid(self):
-        self.actions = {"pending_actions": [{"id": "review-1", "status": "ready_for_mac_bridge"}]}
+        self.actions = {"pending_actions": [{"id": "review-1", "status": "ready_for_local_review"}]}
         result = self.run_audit()
         self.assertEqual(result["exit_code"], 0)
         self.assertTrue(result["local_actions"]["ready"][0]["primary_authority_match_required"])
@@ -266,7 +266,7 @@ class PreflightTests(PreflightTestBase):
             stage="blocked",
             last_progress_at="2026-11-02T10:00:00Z",
             blocker={
-                "owner": "Patrick",
+                "owner": "release-owner",
                 "reason": "Prepared live-apply decision",
                 "evidence": ["saved-plan.json"],
                 "recheck_at": "2026-11-03T02:00:00Z",
@@ -472,23 +472,23 @@ class PreflightTests(PreflightTestBase):
 
     def test_acceptance_case_1_five_legacy_and_three_absent(self):
         projects = [
-            "bff",
-            "software_factory",
-            "matchpoint",
-            "infrastructure",
-            "polymarket",
-            "veinroute",
-            "tradestream",
-            "emg_academy",
+            "service_alpha",
+            "service_beta",
+            "service_gamma",
+            "service_delta",
+            "service_epsilon",
+            "service_zeta",
+            "service_eta",
+            "service_theta",
         ]
         self.policy["expected_projects"] = projects
         self.doc["delivery_control"]["projects"] = {}
         self.doc["initiatives"] = {
-            "bff": {"status": "in_progress", "observed_at": NOW},
-            "software_factory": {"status": "in_progress"},
-            "matchpoint": {"status": "in_progress"},
-            "infrastructure": {"status": "in_progress"},
-            "polymarket": {"status": "in_progress"},
+            "service_alpha": {"status": "in_progress", "observed_at": NOW},
+            "service_beta": {"status": "in_progress"},
+            "service_gamma": {"status": "in_progress"},
+            "service_delta": {"status": "in_progress"},
+            "service_epsilon": {"status": "in_progress"},
         }
         result = self.run_audit()
         self.assertEqual(result["summary"]["legacy_unverified"], 5)
@@ -506,10 +506,10 @@ class PreflightTests(PreflightTestBase):
         for row in legacy_rows:
             self.assertTrue(row["source_pointer"].startswith("/initiatives/"))
             self.assertEqual(len(row["source_sha256"]), 64)
-        bff_row = next(p for p in legacy_rows if p["project"] == "bff")
-        self.assertEqual(bff_row["observed_at"], NOW)
-        sf_row = next(p for p in legacy_rows if p["project"] == "software_factory")
-        self.assertIsNone(sf_row["observed_at"])
+        alpha_row = next(p for p in legacy_rows if p["project"] == "service_alpha")
+        self.assertEqual(alpha_row["observed_at"], NOW)
+        beta_row = next(p for p in legacy_rows if p["project"] == "service_beta")
+        self.assertIsNone(beta_row["observed_at"])
 
     def test_acceptance_case_2_fresh_root_does_not_refresh_legacy_facts(self):
         self.policy["expected_projects"] = ["foundation", "product"]
@@ -593,7 +593,7 @@ class PreflightTests(PreflightTestBase):
             stage="blocked",
             last_progress_at="2026-10-01T00:00:00Z",
             blocker={
-                "owner": "Patrick",
+                "owner": "release-owner",
                 "reason": "Waiting on decision",
                 "evidence": ["memo.md"],
                 "since": "2026-10-01T00:00:00Z",
@@ -1143,7 +1143,12 @@ class PreflightTests(PreflightTestBase):
             }
         self.doc["delivery_control"]["projects"]["product"].update(
             stage="blocked",
-            blocker={"owner": "Patrick", "reason": "Wait", "evidence": ["b.txt"], "recheck_at": "2026-11-03T02:00:00Z"},
+            blocker={
+                "owner": "release-owner",
+                "reason": "Wait",
+                "evidence": ["b.txt"],
+                "recheck_at": "2026-11-03T02:00:00Z",
+            },
         )
         self.doc["delivery_control"]["pending_inputs"] = [{"id": "disp-1", "status": "queued", "evidence": ["tr.json"]}]
         result = self.run_audit()
@@ -1794,7 +1799,7 @@ class PreflightTests(PreflightTestBase):
         f = self.doc["delivery_control"]["projects"]["foundation"]
         f["stage"] = "blocked"
         f["blocker"] = {
-            "owner": "Patrick",
+            "owner": "release-owner",
             "reason": "BigReason" * 100000,
             "evidence": ["e.txt"],
             "recheck_at": "2026-11-03T02:00:00Z",
@@ -1973,7 +1978,7 @@ class PreflightTests(PreflightTestBase):
         # but STALE blocker (since: 2h ago) with recheck 200h in future DOES raise horizon exceeded
         f["stage"] = "blocked"
         f["blocker"] = {
-            "owner": "Patrick",
+            "owner": "release-owner",
             "reason": "Wait",
             "evidence": ["e.txt"],
             "since": NOW,

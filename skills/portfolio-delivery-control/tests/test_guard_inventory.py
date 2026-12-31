@@ -13,12 +13,14 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import os
 import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
@@ -35,8 +37,8 @@ from receipts import (  # noqa: E402
 )
 from transitions import execute_transition  # noqa: E402
 
-BOT_AUTHOR = "claude-cir <claude-cir@selamy.dev>"
-BOT_COMMITTER = "selamy-labs-bot <346154065+selamy-labs-bot@users.noreply.github.com>"
+BOT_AUTHOR = "review-bot <review-bot@example.invalid>"
+BOT_COMMITTER = "ci-bot <ci-bot@example.invalid>"
 
 TRANSITION_REFUSAL_CODES = {
     # Core stage guards in transitions.py
@@ -406,9 +408,9 @@ def _merge_pr_driver_runner(
     if view_fail and "pr view" in cmd_str:
         return 1, "pr view query failed"
     if "api user" in cmd_str:
-        return 0, json.dumps({"login": "selamy-labs-bot", "type": "Bot"})
+        return 0, json.dumps({"login": "ci-bot", "type": "Bot"})
     if "auth status" in cmd_str:
-        return 0, "Logged in to github.com as selamy-labs-bot"
+        return 0, "Logged in to github.com as ci-bot"
     if "pr checks" in cmd_str:
         return 0, json.dumps([{"name": "test", "state": "COMPLETED", "bucket": "pass", "workflow": "CI"}])
     if "mergeCommit" in cmd_str:
@@ -436,9 +438,9 @@ def _mod_provider_auth_failed(ctx: dict[str, Any]) -> None:
 
 def _missing_exact_head_ci_runner(cmd_str: str, c_sha: str, view_calls: list[int]) -> tuple[int, str]:
     if "api user" in cmd_str:
-        return 0, json.dumps({"login": "selamy-labs-bot", "type": "Bot"})
+        return 0, json.dumps({"login": "ci-bot", "type": "Bot"})
     if "auth status" in cmd_str:
-        return 0, "Logged in to github.com as selamy-labs-bot"
+        return 0, "Logged in to github.com as ci-bot"
     if "pr checks" in cmd_str:
         return 0, json.dumps([{"name": "test", "state": "COMPLETED", "bucket": "pass", "workflow": "CI"}])
     if "pr view" in cmd_str:
@@ -493,9 +495,9 @@ def _mod_base_branch_mismatch(ctx: dict[str, Any]) -> None:
     def runner(cmd: list[str], cwd: Any = None) -> tuple[int, str]:
         cmd_str = " ".join(cmd)
         if "api user" in cmd_str:
-            return 0, json.dumps({"login": "selamy-labs-bot", "type": "Bot"})
+            return 0, json.dumps({"login": "ci-bot", "type": "Bot"})
         if "auth status" in cmd_str:
-            return 0, "Logged in to github.com as selamy-labs-bot"
+            return 0, "Logged in to github.com as ci-bot"
         if "pr view" in cmd_str:
             return 0, json.dumps(
                 {
@@ -820,7 +822,7 @@ def _adm_disallowed_author_identity(tc: Any, code: str) -> dict[str, Any]:
 
     def runner(cmd: Any, cwd: Any = None) -> tuple[int, str]:
         if "log" in cmd:
-            return 0, f"untrusted <untrusted@hacker.com>\n{BOT_COMMITTER}\n{tc.t_sha}\n"
+            return 0, f"untrusted <untrusted@example.invalid>\n{BOT_COMMITTER}\n{tc.t_sha}\n"
         return 0, ""
 
     return record_implementation(
@@ -839,7 +841,7 @@ def _adm_disallowed_committer_identity(tc: Any, code: str) -> dict[str, Any]:
 
     def runner(cmd: Any, cwd: Any = None) -> tuple[int, str]:
         if "log" in cmd:
-            return 0, f"{BOT_AUTHOR}\nuntrusted <untrusted@hacker.com>\n{tc.t_sha}\n"
+            return 0, f"{BOT_AUTHOR}\nuntrusted <untrusted@example.invalid>\n{tc.t_sha}\n"
         return 0, ""
 
     return record_implementation(
@@ -1336,6 +1338,15 @@ class TestGuardInventory(unittest.TestCase):
             "coverage": 95.0,
         }
         self.doc_before = None
+        self._env_patch = mock.patch.dict(
+            os.environ,
+            {
+                "DELIVERY_CONTROL_APPROVED_IDENTITIES": f"{BOT_AUTHOR},{BOT_COMMITTER}",
+                "DELIVERY_CONTROL_ALLOWED_MERGE_IDENTITIES": "ci-bot,review-bot",
+            },
+        )
+        self._env_patch.start()
+        self.addCleanup(self._env_patch.stop)
 
     def snapshot_doc(self) -> None:
         status_file = self.state_dir / "coordinator-status.json"
@@ -1690,7 +1701,7 @@ class TestGuardInventory(unittest.TestCase):
                 ctx = {
                     "action": "complete_spec_task",
                     "claim_token": self.claim_token,
-                    "merge_ident": "selamy-labs-bot",
+                    "merge_ident": "ci-bot",
                     "target_b": "feat/inventory",
                     "cmd_runner": None,
                     "work_id": work_id,

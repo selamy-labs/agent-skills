@@ -5,26 +5,20 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
 import re
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
 UTC = datetime.UTC
-APPROVED_BOT_IDENTITIES = {
-    "selamy-labs-bot <346154065+selamy-labs-bot@users.noreply.github.com>",
-    "claude-cir <claude-cir@selamy.dev>",
-}
-APPROVED_BOT_EMAILS = {
-    "346154065+selamy-labs-bot@users.noreply.github.com",
-    "claude-cir@selamy.dev",
-}
-APPROVED_BOT_PAIRS = {
-    ("selamy-labs-bot", "346154065+selamy-labs-bot@users.noreply.github.com"),
-    ("claude-cir", "claude-cir@selamy.dev"),
-}
-ALLOWED_MERGE_IDENTITIES = {"selamy-labs-bot", "claude-cir"}
+APPROVED_IDENTITIES_ENV = "DELIVERY_CONTROL_APPROVED_IDENTITIES"
+ALLOWED_MERGE_IDENTITIES_ENV = "DELIVERY_CONTROL_ALLOWED_MERGE_IDENTITIES"
+APPROVED_BOT_IDENTITIES: frozenset[str] = frozenset()
+APPROVED_BOT_EMAILS: frozenset[str] = frozenset()
+APPROVED_BOT_PAIRS: frozenset[tuple[str, str]] = frozenset()
+ALLOWED_MERGE_IDENTITIES: frozenset[str] = frozenset()
 GH_PR_VIEW_JSON_FIELDS = "number,url,state,headRefOid,mergedAt,mergeCommit"
 
 
@@ -59,18 +53,85 @@ def is_hex_64(val: str) -> bool:
     return len(s) == 64 and all(c in "0123456789abcdefABCDEF" for c in s)
 
 
-def is_approved_identity(ident: str) -> bool:
+def _split_identity_entries(raw: Iterable[str] | str | None) -> list[str]:
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        return [part.strip() for part in re.split(r"[\n,]+", raw) if part.strip()]
+    entries: list[str] = []
+    for item in raw:
+        entries.extend(part.strip() for part in re.split(r"[\n,]+", str(item)) if part.strip())
+    return entries
+
+
+def _split_angle_identity(clean: str) -> tuple[str, str] | None:
+    if "<" not in clean or not clean.endswith(">"):
+        return None
+    idx = clean.index("<")
+    return clean[:idx].strip(), clean[idx + 1 : -1].strip()
+
+
+def _parse_identity_allowlist(
+    entries: Iterable[str] | str | None,
+) -> tuple[frozenset[str], frozenset[str], frozenset[tuple[str, str]], frozenset[str]]:
+    identities: set[str] = set()
+    emails: set[str] = set()
+    pairs: set[tuple[str, str]] = set()
+    logins: set[str] = set()
+    for clean in _split_identity_entries(entries):
+        identities.add(clean)
+        parts = _split_angle_identity(clean)
+        if parts is None:
+            logins.add(clean)
+            continue
+        name, email = parts
+        if email:
+            emails.add(email)
+        if name and email:
+            pairs.add((name, email))
+            logins.add(name)
+    return frozenset(identities), frozenset(emails), frozenset(pairs), frozenset(logins)
+
+
+def resolve_approved_identities(
+    approved_identities: Iterable[str] | str | None = None,
+) -> tuple[frozenset[str], frozenset[str], frozenset[tuple[str, str]], frozenset[str]]:
+    if approved_identities is not None:
+        return _parse_identity_allowlist(approved_identities)
+    env_raw = os.environ.get(APPROVED_IDENTITIES_ENV, "").strip()
+    if env_raw:
+        return _parse_identity_allowlist(env_raw)
+    return frozenset(), frozenset(), frozenset(), frozenset()
+
+
+def resolve_allowed_merge_identities(
+    allowed_merge_identities: Iterable[str] | str | None = None,
+) -> frozenset[str]:
+    if allowed_merge_identities is not None:
+        return frozenset(_split_identity_entries(allowed_merge_identities))
+    env_raw = os.environ.get(ALLOWED_MERGE_IDENTITIES_ENV, "").strip()
+    if env_raw:
+        return frozenset(_split_identity_entries(env_raw))
+    return frozenset()
+
+
+def is_approved_identity(
+    ident: str,
+    approved_identities: Iterable[str] | str | None = None,
+) -> bool:
     clean = ident.strip()
-    if clean in APPROVED_BOT_IDENTITIES or clean in ALLOWED_MERGE_IDENTITIES:
+    if not clean:
+        return False
+    identities, emails, pairs, logins = resolve_approved_identities(approved_identities)
+    if not identities:
+        return False
+    if clean in identities or clean in logins:
         return True
-    if "<" in clean and clean.endswith(">"):
-        name = clean[: clean.index("<")].strip()
-        email = clean[clean.index("<") + 1 : -1].strip()
-        if (name, email) in APPROVED_BOT_PAIRS:
-            return True
-        if not name and email in APPROVED_BOT_EMAILS:
-            return True
-    return False
+    parts = _split_angle_identity(clean)
+    if parts is None:
+        return False
+    name, email = parts
+    return (name, email) in pairs or (not name and email in emails)
 
 
 def _handle_runner_result(res: Any) -> tuple[int, str]:
@@ -207,31 +268,48 @@ def check_existing_pr(
     return False, None
 
 
-def _is_provider_bot_login_allowed(login: str, acc_type: str, merge_identity: str) -> bool:
-    if not (login in ALLOWED_MERGE_IDENTITIES or login.endswith("[bot]")):
+def _is_provider_bot_login_allowed(
+    login: str,
+    acc_type: str,
+    merge_identity: str | None,
+    allowed_merge_identities: Iterable[str] | str | None = None,
+) -> bool:
+    identity = (merge_identity or "").strip()
+    allowed = resolve_allowed_merge_identities(allowed_merge_identities)
+    if not identity or not allowed or identity not in allowed:
         return False
-    if login == merge_identity:
+    if not (login in allowed or login.endswith("[bot]")):
+        return False
+    if login == identity:
         return True
-    if acc_type.lower() == "bot" and login.startswith(merge_identity):
-        return True
-    return False
+    return acc_type.lower() == "bot" and login.startswith(identity)
+
+
+def _verify_auth_status_fallback(
+    worktree: Path,
+    identity: str,
+    runner: Callable[..., Any] | None,
+) -> tuple[bool, str]:
+    c_code, c_out = _run_cmd(["gh", "auth", "status"], worktree, runner)
+    if c_code != 0:
+        return False, "PROVIDER_AUTH_FAILED"
+    return (True, "") if identity in c_out else (False, "DISALLOWED_MERGE_IDENTITY")
 
 
 def verify_provider_bot_actor(
     worktree: Path,
-    merge_identity: str = "selamy-labs-bot",
+    merge_identity: str | None = None,
     runner: Callable[..., Any] | None = None,
+    allowed_merge_identities: Iterable[str] | str | None = None,
 ) -> tuple[bool, str]:
+    identity = (merge_identity or "").strip()
+    allowed = resolve_allowed_merge_identities(allowed_merge_identities)
+    if not identity or not allowed or identity not in allowed:
+        return False, "DISALLOWED_MERGE_IDENTITY"
     cmd = ["gh", "api", "user", "--jq", "{login: .login, type: .type}"]
     code, out = _run_cmd(cmd, worktree, runner)
     if code != 0 or not out.strip():
-        cmd_auth = ["gh", "auth", "status"]
-        c_code, c_out = _run_cmd(cmd_auth, worktree, runner)
-        if c_code != 0:
-            return False, "PROVIDER_AUTH_FAILED"
-        if merge_identity in c_out:
-            return True, ""
-        return False, "DISALLOWED_MERGE_IDENTITY"
+        return _verify_auth_status_fallback(worktree, identity, runner)
     try:
         data = json.loads(out)
     except json.JSONDecodeError:
@@ -240,7 +318,7 @@ def verify_provider_bot_actor(
         return False, "DISALLOWED_MERGE_IDENTITY"
     login = str(data.get("login") or "").strip()
     acc_type = str(data.get("type") or "").strip()
-    if not _is_provider_bot_login_allowed(login, acc_type, merge_identity):
+    if not _is_provider_bot_login_allowed(login, acc_type, identity, allowed):
         return False, "DISALLOWED_MERGE_IDENTITY"
     return True, ""
 
@@ -591,12 +669,18 @@ def reconcile_and_merge_pr(
     worktree: Path,
     pr_ref: str,
     commit_sha: str,
-    merge_identity: str = "selamy-labs-bot",
+    merge_identity: str | None = None,
     runner: Callable[..., Any] | None = None,
     repo: str = "",
     expected_base_branch: str = "",
+    allowed_merge_identities: Iterable[str] | str | None = None,
 ) -> tuple[bool, dict[str, Any]]:
-    id_ok, id_err = verify_provider_bot_actor(worktree, merge_identity, runner)
+    id_ok, id_err = verify_provider_bot_actor(
+        worktree,
+        merge_identity,
+        runner,
+        allowed_merge_identities=allowed_merge_identities,
+    )
     if not id_ok:
         return False, {"error": "Provider authenticated user disallowed", "reason_code": id_err}
 

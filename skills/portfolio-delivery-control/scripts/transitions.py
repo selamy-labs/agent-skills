@@ -6,13 +6,12 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
 from admission import verify_mandatory_gates
 from providers import (
-    ALLOWED_MERGE_IDENTITIES,
     evaluate_pr_ci,
     is_hex_40,
     is_hex_64,
@@ -21,6 +20,7 @@ from providers import (
     reconcile_and_merge_pr,
     reconcile_and_publish_pr,
     reconcile_and_push,
+    resolve_allowed_merge_identities,
     sha256_file,
 )
 from receipts import check_qualification, validate_review_receipt
@@ -412,9 +412,10 @@ def _dispatch_action(
     spec_path: Path | str | None,
     task_id: str,
     command_runner: Callable[..., Any] | None,
-    merge_identity: str = "selamy-labs-bot",
+    merge_identity: str | None = None,
     remote: str = "origin",
     repo: str = "",
+    allowed_merge_identities: Iterable[str] | str | None = None,
 ) -> tuple[bool, dict[str, Any]]:
     if action == "push":
         return reconcile_and_push(wt_path, remote, target_branch, commit_sha, runner=command_runner)
@@ -431,6 +432,7 @@ def _dispatch_action(
             runner=command_runner,
             repo=repo,
             expected_base_branch=base_branch,
+            allowed_merge_identities=allowed_merge_identities,
         )
     if action == "complete_spec_task":
         return reconcile_and_complete_spec_task(spec_path, task_id)
@@ -478,13 +480,17 @@ def _record_transition_outcome(
 
 def _validate_transition_action(
     action: str,
-    merge_identity: str,
+    merge_identity: str | None,
     iso_now: str,
+    allowed_merge_identities: Iterable[str] | str | None = None,
 ) -> dict[str, Any] | None:
     if action not in VALID_ACTIONS:
         return {"status": "refused", "reason_code": "INVALID_ACTION", "observed_at": iso_now}
-    if action == "merge_pr" and merge_identity not in ALLOWED_MERGE_IDENTITIES:
-        return {"status": "refused", "reason_code": "DISALLOWED_MERGE_IDENTITY", "observed_at": iso_now}
+    if action == "merge_pr":
+        allowed = resolve_allowed_merge_identities(allowed_merge_identities)
+        identity = (merge_identity or "").strip()
+        if not identity or not allowed or identity not in allowed:
+            return {"status": "refused", "reason_code": "DISALLOWED_MERGE_IDENTITY", "observed_at": iso_now}
     return None
 
 
@@ -492,10 +498,11 @@ def _validate_transition_args(
     action: str,
     target_branch: str,
     base_branch: str,
-    merge_identity: str,
+    merge_identity: str | None,
     iso_now: str,
+    allowed_merge_identities: Iterable[str] | str | None = None,
 ) -> dict[str, Any] | None:
-    act_err = _validate_transition_action(action, merge_identity, iso_now)
+    act_err = _validate_transition_action(action, merge_identity, iso_now, allowed_merge_identities)
     if act_err:
         return act_err
     if action == "push" and target_branch in {"main", "master", base_branch}:
@@ -618,11 +625,12 @@ def _dispatch_and_record_transition(
     pr_ref: str,
     params: tuple[str, str, str, str],
     command_runner: Callable[..., Any] | None,
-    merge_identity: str,
+    merge_identity: str | None,
     remote: str,
     status_file: Path,
     iso_now: str,
     repo: str = "",
+    allowed_merge_identities: Iterable[str] | str | None = None,
 ) -> dict[str, Any]:
     target_branch, base_branch, title, body = params
     wt_path = Path(wi.get("claim", {}).get("worktree", "."))
@@ -641,6 +649,7 @@ def _dispatch_and_record_transition(
         merge_identity=merge_identity,
         remote=remote,
         repo=repo,
+        allowed_merge_identities=allowed_merge_identities,
     )
     if not act_ok:
         reason = act_res.get("reason_code", "PROVIDER_EXECUTION_FAILED")
@@ -669,12 +678,13 @@ def execute_transition(
     pr_number: int | str | None = None,
     pr_title: str | None = None,
     pr_body: str | None = None,
-    merge_identity: str = "selamy-labs-bot",
+    merge_identity: str | None = None,
     command_runner: Callable[..., Any] | None = None,
     now: str | None = None,
+    allowed_merge_identities: Iterable[str] | str | None = None,
 ) -> dict[str, Any]:
     iso_now = now or iso_timestamp()
-    act_err = _validate_transition_action(action, merge_identity, iso_now)
+    act_err = _validate_transition_action(action, merge_identity, iso_now, allowed_merge_identities)
     if act_err:
         return act_err
 
@@ -687,7 +697,9 @@ def execute_transition(
 
     expected_base_branch = str(wi.get("base_branch") or "main")
     target_branch = branch or f"feat/{work_id}"
-    arg_err = _validate_transition_args(action, target_branch, expected_base_branch, merge_identity, iso_now)
+    arg_err = _validate_transition_args(
+        action, target_branch, expected_base_branch, merge_identity, iso_now, allowed_merge_identities
+    )
     if arg_err:
         return arg_err
 
@@ -727,4 +739,5 @@ def execute_transition(
         status_file,
         iso_now,
         repo=repo,
+        allowed_merge_identities=allowed_merge_identities,
     )

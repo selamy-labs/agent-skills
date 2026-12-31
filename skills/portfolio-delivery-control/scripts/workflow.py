@@ -19,6 +19,7 @@ import fcntl
 import json
 import os
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -325,6 +326,7 @@ def record_implementation(
     author_receipt_path: Path | str | None = None,
     author_receipt_sha256: str | None = None,
     now: str | None = None,
+    approved_identities: Iterable[str] | str | None = None,
 ) -> dict[str, Any]:
     with workflow_lock(control_dir):
         return _record_impl_impl(
@@ -342,6 +344,7 @@ def record_implementation(
             author_receipt_path=author_receipt_path,
             author_receipt_sha256=author_receipt_sha256,
             now=now,
+            approved_identities=approved_identities,
         )
 
 
@@ -401,9 +404,10 @@ def execute_transition(
     pr_number: int | str | None = None,
     pr_title: str | None = None,
     pr_body: str | None = None,
-    merge_identity: str = "selamy-labs-bot",
+    merge_identity: str | None = None,
     command_runner: Any = None,
     now: str | None = None,
+    allowed_merge_identities: Iterable[str] | str | None = None,
 ) -> dict[str, Any]:
     with workflow_lock(control_dir):
         return _execute_transition_impl(
@@ -419,6 +423,7 @@ def execute_transition(
             merge_identity=merge_identity,
             command_runner=command_runner,
             now=now,
+            allowed_merge_identities=allowed_merge_identities,
         )
 
 
@@ -460,6 +465,7 @@ def _add_impl_parser(subparsers: argparse._SubParsersAction) -> None:
     p.add_argument("--bundle-sha256")
     p.add_argument("--author-receipt-path")
     p.add_argument("--author-receipt-sha256")
+    p.add_argument("--approved-identity", action="append", dest="approved_identities")
 
 
 def _add_dispatch_parser(subparsers: argparse._SubParsersAction) -> None:
@@ -495,7 +501,8 @@ def _add_trans_parser(subparsers: argparse._SubParsersAction) -> None:
     p.add_argument("--pr-number")
     p.add_argument("--pr-title")
     p.add_argument("--pr-body")
-    p.add_argument("--merge-identity", default="selamy-labs-bot")
+    p.add_argument("--merge-identity", default=None)
+    p.add_argument("--allowed-merge-identity", action="append", dest="allowed_merge_identities")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -549,6 +556,7 @@ def _dispatch_cli(args: argparse.Namespace) -> dict[str, Any]:
             bundle_sha256=args.bundle_sha256,
             author_receipt_path=args.author_receipt_path,
             author_receipt_sha256=args.author_receipt_sha256,
+            approved_identities=args.approved_identities,
         )
     if cmd == "record-dispatch":
         return record_dispatch(
@@ -582,6 +590,7 @@ def _dispatch_cli(args: argparse.Namespace) -> dict[str, Any]:
             pr_title=args.pr_title,
             pr_body=args.pr_body,
             merge_identity=args.merge_identity,
+            allowed_merge_identities=args.allowed_merge_identities,
         )
     return {"status": "error", "error": f"Unknown command {cmd}"}
 

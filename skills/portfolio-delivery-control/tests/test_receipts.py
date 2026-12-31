@@ -47,7 +47,7 @@ class TestReviewReceipts(unittest.TestCase):
             "tree_sha": self.t_sha,
             "stage": "review",
             "candidate": {"commit_sha": self.c_sha, "tree_sha": self.t_sha},
-            "claim": {"owner": "selamy-labs-bot", "session_id": "sess-implementer"},
+            "claim": {"owner": "ci-bot", "session_id": "sess-implementer"},
             "reviews": [],
         }
         doc["delivery_control"]["work_items"][self.work_id] = wi
@@ -583,7 +583,7 @@ class TestReviewReceipts(unittest.TestCase):
 
         # Self review forbidden (reviewer_id == claim owner or model contains "flash")
         res_self_owner = record_review(
-            self.control_dir, self.work_id, "selamy-labs-bot", "claude-opus-5-5", "opus", "sess-mismatch", "SHIP", p, h
+            self.control_dir, self.work_id, "ci-bot", "claude-opus-5-5", "opus", "sess-mismatch", "SHIP", p, h
         )
         self.assertEqual(res_self_owner.get("reason_code"), "SELF_REVIEW_FORBIDDEN")
 
