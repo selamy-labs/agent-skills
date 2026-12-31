@@ -35,7 +35,7 @@ _SELF_SCAN_PATHS = {
     # tests/test_fixtures.py::TestFixtureRejections.test_malicious_skill_rejected).
     # Excluded from the live gate so the deliberate poison does not fail the real
     # scan, while the scanner still inspects every OTHER file under tests/.
-    "tests/fixtures/malicious-skill/SKILL.md",
+    "tests/fixtures/malicious-skill/fixture.md",
 }
 
 # (category, human description, compiled pattern). IGNORECASE throughout.

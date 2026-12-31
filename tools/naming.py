@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -148,9 +150,41 @@ def validate_skill(text: str, skill_path: Path, known_names: set[str]) -> list[s
     return errors
 
 
+def is_canonical_skill_relpath(rel_posix: str) -> bool:
+    """Return True iff rel_posix is a canonical skills/<name>/SKILL.md path."""
+    parts = rel_posix.split("/")
+    return len(parts) == 3 and parts[0] == "skills" and bool(parts[1]) and parts[2] == "SKILL.md"
+
+
+def list_tracked_files(root: Path) -> list[str]:
+    """Return the relative POSIX paths git tracks under root; raise when git cannot list them."""
+    proc = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True)
+    return [os.fsdecode(raw) for raw in proc.stdout.split(b"\0") if raw]
+
+
+def find_stray_skill_files(root: Path) -> list[str]:
+    """Return sorted tracked SKILL.md paths (any case) outside skills/<name>/SKILL.md."""
+    return sorted(
+        rel
+        for rel in list_tracked_files(root)
+        if rel.rsplit("/", 1)[-1].lower() == "skill.md" and not is_canonical_skill_relpath(rel)
+    )
+
+
+def _stray_skill_errors(root: Path) -> list[str]:
+    try:
+        stray = find_stray_skill_files(root)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        return [f"{root}: cannot list tracked files to find stray skill files: {exc}"]
+    return [
+        f"{rel}: stray skill file outside skills/<name>/SKILL.md (rename fixtures so tools cannot discover them)"
+        for rel in stray
+    ]
+
+
 def validate_all_skills(root: Path) -> tuple[list[str], int]:
-    """Validate all skills under root/skills/. Returns (errors, count)."""
-    errors: list[str] = []
+    """Validate all skills under root/skills/ and reject stray SKILL.md files. Returns (errors, count)."""
+    errors = _stray_skill_errors(root)
     skills = sorted((root / "skills").glob("*/SKILL.md"))
     if not skills:
         errors.append("no skills found under skills/*/SKILL.md")
