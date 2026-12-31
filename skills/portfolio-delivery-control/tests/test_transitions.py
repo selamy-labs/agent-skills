@@ -12,6 +12,7 @@ import unittest
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
@@ -104,16 +105,16 @@ def _pr_view_resp(cmd_str: str, c_sha: str, merged: bool = False) -> tuple[int, 
 class _MergeFlowRunner:
     def __init__(self, c_sha: str, t_sha: str):
         self.c_sha = c_sha
-        bot_id = "selamy-labs-bot <346154065+selamy-labs-bot@users.noreply.github.com>"
-        self.log_out = f"claude-cir <claude-cir@selamy.dev>\n{bot_id}\n{t_sha}\n"
+        bot_id = "ci-bot <ci-bot@example.invalid>"
+        self.log_out = f"review-bot <review-bot@example.invalid>\n{bot_id}\n{t_sha}\n"
         self.merged = False
 
     def __call__(self, cmd: list[str], cwd: Any = None) -> tuple[int, str]:
         cmd_str = " ".join(cmd)
         if "api user" in cmd_str:
-            return 0, json.dumps({"login": "selamy-labs-bot", "type": "Bot"})
+            return 0, json.dumps({"login": "ci-bot", "type": "Bot"})
         if "auth status" in cmd_str:
-            return 0, "Logged in to github.com as selamy-labs-bot"
+            return 0, "Logged in to github.com as ci-bot"
         if "pr checks" in cmd_str:
             return 0, json.dumps([{"name": "ci/test", "state": "COMPLETED", "bucket": "pass", "workflow": "CI"}])
         if "pr view" in cmd_str:
@@ -135,9 +136,9 @@ class _RepoCaptureRunner:
         self.captured_cmds.append(list(cmd))
         cmd_str = " ".join(cmd)
         if "api user" in cmd_str:
-            return 0, json.dumps({"login": "selamy-labs-bot", "type": "Bot"})
+            return 0, json.dumps({"login": "ci-bot", "type": "Bot"})
         if "auth status" in cmd_str:
-            return 0, "Logged in to github.com as selamy-labs-bot"
+            return 0, "Logged in to github.com as ci-bot"
         if "pr checks" in cmd_str:
             return 0, json.dumps([{"name": "test-gate", "state": "COMPLETED", "bucket": "pass", "workflow": "CI"}])
         if "pr view" in cmd_str:
@@ -183,6 +184,17 @@ class TestTransitions(unittest.TestCase):
         self.c_sha = "1" * 40
         self.t_sha = "2" * 40
         self.claim_token = "claim-test-token-12345"
+        self._env_patch = mock.patch.dict(
+            os.environ,
+            {
+                "DELIVERY_CONTROL_APPROVED_IDENTITIES": (
+                    "ci-bot <ci-bot@example.invalid>,review-bot <review-bot@example.invalid>"
+                ),
+                "DELIVERY_CONTROL_ALLOWED_MERGE_IDENTITIES": "ci-bot,review-bot",
+            },
+        )
+        self._env_patch.start()
+        self.addCleanup(self._env_patch.stop)
 
         self.valid_gates = {
             "pytest": {"exit_code": 0, "passed": True},
@@ -548,6 +560,7 @@ class TestTransitions(unittest.TestCase):
             action="merge_pr",
             claim_token=self.claim_token,
             pr_number=152,
+            merge_identity="ci-bot",
             command_runner=live_failing_runner,
         )
         self.assertEqual(res.get("status"), "refused")
@@ -1164,7 +1177,7 @@ class TestTransitions(unittest.TestCase):
             work_id="selamy-labs-agent-skills-152-MP464_MERGE",
             action="merge_pr",
             claim_token=self.claim_token,
-            merge_identity="selamy-labs-bot",
+            merge_identity="ci-bot",
             command_runner=_MergeFlowRunner(self.c_sha, self.t_sha),
         )
         self.assertEqual(res.get("status"), "transitioned")
@@ -1172,6 +1185,31 @@ class TestTransitions(unittest.TestCase):
         doc_after = json.loads(status_file.read_text(encoding="utf-8"))
         wi_after = doc_after["delivery_control"]["work_items"]["selamy-labs-agent-skills-152-MP464_MERGE"]
         self.assertEqual(wi_after.get("stage"), "ci")
+
+    def test_merge_pr_fails_closed_without_caller_identity_setting(self) -> None:
+        self._setup_coordinator_state(task_id="MP464_NOCFG", qualified=True, project_ci_status="passing")
+        with mock.patch.dict(os.environ, {}, clear=True):
+            res_unset_env = execute_transition(
+                control_dir=str(self.state_dir),
+                work_id="selamy-labs-agent-skills-152-MP464_NOCFG",
+                action="merge_pr",
+                claim_token=self.claim_token,
+                merge_identity="ci-bot",
+                command_runner=_MergeFlowRunner(self.c_sha, self.t_sha),
+            )
+            self.assertEqual(res_unset_env.get("status"), "refused")
+            self.assertEqual(res_unset_env.get("reason_code"), "DISALLOWED_MERGE_IDENTITY")
+
+            res_missing_identity = execute_transition(
+                control_dir=str(self.state_dir),
+                work_id="selamy-labs-agent-skills-152-MP464_NOCFG",
+                action="merge_pr",
+                claim_token=self.claim_token,
+                allowed_merge_identities=["ci-bot"],
+                command_runner=_MergeFlowRunner(self.c_sha, self.t_sha),
+            )
+            self.assertEqual(res_missing_identity.get("status"), "refused")
+            self.assertEqual(res_missing_identity.get("reason_code"), "DISALLOWED_MERGE_IDENTITY")
 
     def test_check_on_disk_report_and_receipt_branches(self) -> None:
         from transitions import (
@@ -1472,6 +1510,7 @@ exit 0
             action="merge_pr",
             claim_token=self.claim_token,
             pr_number=152,
+            merge_identity="ci-bot",
             command_runner=capture_runner,
         )
         self.assertEqual(res.get("status"), "transitioned")
@@ -1495,6 +1534,7 @@ exit 0
             action="merge_pr",
             claim_token=self.claim_token,
             pr_number=152,
+            merge_identity="ci-bot",
             command_runner=runner,
         )
         self.assertEqual(res.get("status"), "refused")

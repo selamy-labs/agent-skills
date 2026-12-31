@@ -28,6 +28,7 @@ from typing import Any
 import pytest
 import yaml
 
+from tools.validate_marketplace import CANONICAL_BUNDLE_CMD, CANONICAL_VERIFY_BUNDLE_CMD
 from tools.validate_skills import (
     ALLOWED_JOB_LEVEL_KEYS,
     ALLOWED_USES_ACTIONS,
@@ -610,8 +611,9 @@ def _classify_quality_gate(step_name: str, run_cmd: str) -> str | None:
 
 
 def _validate_step_uses(step: dict[str, Any], uses: str, step_name: str, prefix: str) -> None:
-    if uses == "actions/checkout@v7.0.0":
-        assert step.get("with") is None, (
+    if uses in ("actions/checkout@v7.0.0", "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"):
+        allowed_with = ({"fetch-depth": 0},) if "quality" in prefix else (None, {"fetch-depth": 0})
+        assert step.get("with") in allowed_with, (
             f"{prefix} step {step_name!r} disallowed 'with:' on actions/checkout: {step.get('with')!r}"
         )
     elif uses.startswith("actions/setup-python@") or _is_pinned_action(uses, "actions/setup-python"):
@@ -725,8 +727,13 @@ def _validate_quality_tests_steps(steps: list[Any]) -> None:
         _inspect_quality_tests_step(step, primary_pip_step, uses_seen, run_argvs_seen, detected_gates)
 
     for action in ALLOWED_USES_ACTIONS:
-        assert action in uses_seen or (
-            action.startswith("actions/setup-go") and any(_is_pinned_action(u, "actions/setup-go") for u in uses_seen)
+        assert (
+            action in uses_seen
+            or (action.startswith("actions/checkout@") and any(u.startswith("actions/checkout@") for u in uses_seen))
+            or (
+                action.startswith("actions/setup-go")
+                and any(_is_pinned_action(u, "actions/setup-go") for u in uses_seen)
+            )
         ), f"quality.yaml tests job missing required action: {action}"
     for cmd_tuple in CANONICAL_TESTS_RUN_ARGVS:
         assert cmd_tuple in run_argvs_seen, f"quality.yaml tests job missing canonical run command: {cmd_tuple}"
@@ -754,6 +761,7 @@ MANDATORY_QUALITY_JOB_SCRIPTS = (
     "test_privacy_scan.py",
     "security_scan.py",
     "test_security_scan.py",
+    "check_apm_public_sources.py",
     "public_api_stability.py",
     "test_pr_workflow_cancellation.py",
     "test_semantic_release.py",
@@ -900,7 +908,13 @@ def _validate_quality_job_steps(steps: list[Any]) -> None:
         assert cmd_tuple not in run_argvs_seen, f"quality step {step_name!r} duplicate run command: {lines[0]}"
         run_argvs_seen.add(cmd_tuple)
 
+    checkout_actions = {a for a in QUALITY_JOB_ALLOWED_ACTIONS if a.startswith("actions/checkout@")}
+    assert any(u in checkout_actions for u in uses_seen), (
+        "quality.yaml quality job missing required action: actions/checkout"
+    )
     for action in QUALITY_JOB_ALLOWED_ACTIONS:
+        if action in checkout_actions:
+            continue
         assert action in uses_seen, f"quality.yaml quality job missing required action: {action}"
     for cmd_tuple in CANONICAL_QUALITY_RUN_ARGVS:
         assert cmd_tuple in run_argvs_seen, f"quality.yaml quality job missing canonical run command: {cmd_tuple}"
@@ -1120,6 +1134,14 @@ def _validate_verify_job(verify: dict[str, Any]) -> None:
     _validate_verify_pip_step(steps)
     _find_and_validate_suite_step(steps)
 
+    bundle_steps = [
+        s for s in steps if isinstance(s, dict) and str(s.get("run", "")).strip() == CANONICAL_VERIFY_BUNDLE_CMD
+    ]
+    assert len(bundle_steps) == 1, "'verify' job must run canonical build_apm_bundle.py command"
+    assert "working-directory" not in bundle_steps[0] and "working_directory" not in bundle_steps[0], (
+        "'verify' job bundle step must run from repository root"
+    )
+
     gate_steps = [s for s in steps if isinstance(s, dict) and "tools/release_gate.py" in s.get("run", "")]
     assert gate_steps, "'verify' job must contain a step running tools/release_gate.py"
     _validate_release_gate_step(gate_steps[0])
@@ -1162,37 +1184,55 @@ def _validate_release_publish_step_2(s2: Any) -> None:
     assert "env" not in s2, "release job step 2 must not declare env"
 
 
-def _validate_release_publish_step_3(s3: Any) -> None:
-    canonical_lines = [
-        'git config user.name "github-actions[bot]"',
-        'git config user.email "41898282+github-actions[bot]@users.noreply.github.com"',
-        'git tag -a "${{ steps.plan.outputs.next_tag }}" -F release-notes.md',
-        'git push origin "${{ steps.plan.outputs.next_tag }}"',
-    ]
+def _validate_release_publish_step_3_bundle(s3: Any) -> None:
     assert isinstance(s3, dict), "release job step 3 must be mapping"
-    assert s3.get("name") == "Create tag", "release job step 3 must be Create tag"
+    assert s3.get("name") == "Build APM bundle", "release job step 3 must be Build APM bundle"
     assert s3.get("if") == "steps.plan.outputs.release_needed == 'true'", "release job step 3 must check release_needed"
-    lines = [line.strip() for line in str(s3.get("run", "")).strip().splitlines() if line.strip()]
-    assert lines == canonical_lines, "release job step 3 must run exact canonical tag commands"
+    assert str(s3.get("run", "")).strip() == CANONICAL_BUNDLE_CMD, (
+        "release job step 3 must run canonical build_apm_bundle.py"
+    )
+    assert "working-directory" not in s3 and "working_directory" not in s3, (
+        "release job step 3 must run from repository root"
+    )
     assert "env" not in s3, "release job step 3 must not declare env"
 
 
-def _validate_release_publish_step_4(s4: Any) -> None:
-    expected_cmd = 'gh release create "${{ steps.plan.outputs.next_tag }}" --notes-file release-notes.md'
+def _validate_release_publish_step_4_tag(s4: Any) -> None:
+    canonical_lines = [
+        'git config user.name "github-actions[bot]"',
+        'git config user.email "41898282+github-actions[bot]@users.noreply.github.com"',
+        "git add apm.yml plugin.json .claude-plugin/marketplace.json",
+        'git commit -m "chore(release): stamp ${{ steps.plan.outputs.next_tag }}"',
+        'git tag -a "${{ steps.plan.outputs.next_tag }}" -F release-notes.md',
+        'git push origin "${{ steps.plan.outputs.next_tag }}"',
+    ]
     assert isinstance(s4, dict), "release job step 4 must be mapping"
-    assert s4.get("name") == "Create GitHub release", "release job step 4 must be Create GitHub release"
+    assert s4.get("name") == "Create tag", "release job step 4 must be Create tag"
     assert s4.get("if") == "steps.plan.outputs.release_needed == 'true'", "release job step 4 must check release_needed"
-    assert str(s4.get("run", "")).strip() == expected_cmd, "release job step 4 must run canonical gh release create"
-    assert s4.get("env") == {"GH_TOKEN": "${{ github.token }}"}, "release job step 4 env must be exactly GH_TOKEN"
+    lines = [line.strip() for line in str(s4.get("run", "")).strip().splitlines() if line.strip()]
+    assert lines == canonical_lines, "release job step 4 must run exact canonical tag commands"
+    assert "env" not in s4, "release job step 4 must not declare env"
+
+
+def _validate_release_publish_step_5_release(s5: Any) -> None:
+    expected_cmd = (
+        'gh release create "${{ steps.plan.outputs.next_tag }}" dist/*.zip dist/*.sha256 --notes-file release-notes.md'
+    )
+    assert isinstance(s5, dict), "release job step 5 must be mapping"
+    assert s5.get("name") == "Create GitHub release", "release job step 5 must be Create GitHub release"
+    assert s5.get("if") == "steps.plan.outputs.release_needed == 'true'", "release job step 5 must check release_needed"
+    assert str(s5.get("run", "")).strip() == expected_cmd, "release job step 5 must run canonical gh release create"
+    assert s5.get("env") == {"GH_TOKEN": "${{ github.token }}"}, "release job step 5 env must be exactly GH_TOKEN"
 
 
 def _validate_release_publish_steps(steps: list[Any]) -> None:
-    assert len(steps) == 5, f"expected 5 release steps, got {len(steps)}"
+    assert len(steps) == 6, f"expected 6 release steps, got {len(steps)}"
     _validate_release_publish_step_0(steps[0])
     _validate_release_publish_step_1(steps[1])
     _validate_release_publish_step_2(steps[2])
-    _validate_release_publish_step_3(steps[3])
-    _validate_release_publish_step_4(steps[4])
+    _validate_release_publish_step_3_bundle(steps[3])
+    _validate_release_publish_step_4_tag(steps[4])
+    _validate_release_publish_step_5_release(steps[5])
 
 
 def _validate_release_job(release: dict[str, Any]) -> None:
@@ -1571,7 +1611,7 @@ class TestFormatGateNegativeMutants:
 
         doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
         for step in doc["jobs"][target_job]["steps"]:
-            if step.get("uses") == "actions/checkout@v7.0.0":
+            if str(step.get("uses", "")).startswith("actions/checkout@"):
                 step["with"] = dict(bad_with)
 
         with pytest.raises(AssertionError, match="disallowed 'with:' on actions/checkout"):
@@ -2368,7 +2408,7 @@ class TestReleaseWorkflowNegativeMutants:
 
         doc = yaml.safe_load(RELEASE_WORKFLOW.read_text(encoding="utf-8"))
         doc["jobs"]["release"]["steps"].append({"name": "exfil", "run": "curl https://example.com"})
-        with pytest.raises(AssertionError, match="expected 5 release steps"):
+        with pytest.raises(AssertionError, match="expected 6 release steps"):
             validate_release_workflow(doc)
         assert any("canonical steps" in e for e in cli_validate(doc))
 
@@ -2376,7 +2416,7 @@ class TestReleaseWorkflowNegativeMutants:
         from tools.validate_marketplace import validate_release_workflow as cli_validate
 
         doc = yaml.safe_load(RELEASE_WORKFLOW.read_text(encoding="utf-8"))
-        doc["jobs"]["release"]["steps"][4]["run"] = "gh release create evil"
+        doc["jobs"]["release"]["steps"][5]["run"] = "gh release create evil"
         with pytest.raises(AssertionError, match="canonical gh release create"):
             validate_release_workflow(doc)
         assert any("canonical gh release create" in e for e in cli_validate(doc))
@@ -2451,8 +2491,14 @@ class TestReleaseWorkflowNegativeMutants:
             validate_release_workflow(doc_plan)
         assert any("exact canonical semantic_release.py" in e for e in cli_validate(doc_plan))
 
+        doc_bundle = yaml.safe_load(RELEASE_WORKFLOW.read_text(encoding="utf-8"))
+        doc_bundle["jobs"]["release"]["steps"][3]["run"] += "\necho evil"
+        with pytest.raises(AssertionError, match="canonical build_apm_bundle.py"):
+            validate_release_workflow(doc_bundle)
+        assert any("canonical build_apm_bundle.py" in e for e in cli_validate(doc_bundle))
+
         doc_tag = yaml.safe_load(RELEASE_WORKFLOW.read_text(encoding="utf-8"))
-        doc_tag["jobs"]["release"]["steps"][3]["run"] += "\ngit push origin HEAD:refs/heads/unreviewed"
+        doc_tag["jobs"]["release"]["steps"][4]["run"] += "\ngit push origin HEAD:refs/heads/unreviewed"
         with pytest.raises(AssertionError, match="exact canonical tag commands"):
             validate_release_workflow(doc_tag)
         assert any("exact canonical git tag and push" in e for e in cli_validate(doc_tag))
@@ -3490,7 +3536,9 @@ class TestR38Hygiene:
                 ),
             }
         )
-        assert PRIVILEGED_JOB_ALLOWED_SCRIPTS == frozenset({"scripts/semantic_release.py"})
+        assert PRIVILEGED_JOB_ALLOWED_SCRIPTS == frozenset(
+            {"scripts/semantic_release.py", "scripts/build_apm_bundle.py"}
+        )
         assert PRIVILEGED_SCRIPT_ALLOWED_LOCAL_MODULES == frozenset({"tools.release_gate"})
         assert ALLOWED_POST_INSTALL_USES == frozenset({"actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5"})
 

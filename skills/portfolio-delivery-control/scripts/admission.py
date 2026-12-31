@@ -8,7 +8,7 @@ import json
 import os
 import re
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +21,7 @@ from providers import (
     sha256_file,
 )
 
-DEFAULT_ALLOWED_ROOTS = ["/tmp", "/home/pselamy", "/workspace"]
+DEFAULT_ALLOWED_ROOTS = ["/tmp", str(Path.home()), "/workspace"]
 PROTECTED_SKILL_REL = "skills/portfolio-delivery-control"
 MANDATORY_GATE_NAMES = {
     "pytest",
@@ -338,15 +338,16 @@ def _verify_git_commit_and_tree(
     commit_sha: str,
     tree_sha: str,
     runner: Callable[..., Any] | None = None,
+    approved_identities: Iterable[str] | str | None = None,
 ) -> tuple[bool, str]:
     git_ok, author, committer, g_tree, _ = inspect_git_commit(wt_path, commit_sha, runner=runner)
     if not git_ok:
         return False, "GIT_COMMIT_NOT_FOUND"
     if g_tree != tree_sha:
         return False, "TREE_SHA_MISMATCH"
-    if not is_approved_identity(author):
+    if not is_approved_identity(author, approved_identities=approved_identities):
         return False, "DISALLOWED_AUTHOR_IDENTITY"
-    if not is_approved_identity(committer):
+    if not is_approved_identity(committer, approved_identities=approved_identities):
         return False, "DISALLOWED_COMMITTER_IDENTITY"
     return True, ""
 
@@ -421,6 +422,7 @@ def _validate_impl_claim_and_revision(
     tree_sha: str,
     now_dt: datetime.datetime,
     runner: Callable[..., Any] | None = None,
+    approved_identities: Iterable[str] | str | None = None,
 ) -> tuple[bool, str, Path]:
     claim = wi.get("claim")
     if not claim or claim.get("claim_token") != claim_token:
@@ -430,7 +432,13 @@ def _validate_impl_claim_and_revision(
     if not (is_hex_40(commit_sha) and is_hex_40(tree_sha)):
         return False, "INVALID_REVISION_SHA", Path(".")
     wt_path = Path(claim["worktree"])
-    git_ok, git_err = _verify_git_commit_and_tree(wt_path, commit_sha, tree_sha, runner=runner)
+    git_ok, git_err = _verify_git_commit_and_tree(
+        wt_path,
+        commit_sha,
+        tree_sha,
+        runner=runner,
+        approved_identities=approved_identities,
+    )
     if not git_ok:
         return False, git_err, Path(".")
     return True, "", wt_path
@@ -465,8 +473,17 @@ def _validate_impl_preconditions(
     gate_results: dict[str, Any] | None,
     now_dt: datetime.datetime,
     runner: Callable[..., Any] | None = None,
+    approved_identities: Iterable[str] | str | None = None,
 ) -> tuple[bool, str, list[str]]:
-    ok, err, wt_path = _validate_impl_claim_and_revision(wi, claim_token, commit_sha, tree_sha, now_dt, runner=runner)
+    ok, err, wt_path = _validate_impl_claim_and_revision(
+        wi,
+        claim_token,
+        commit_sha,
+        tree_sha,
+        now_dt,
+        runner=runner,
+        approved_identities=approved_identities,
+    )
     if not ok:
         return False, err, []
     return _validate_impl_paths_and_gates(wt_path, commit_sha, modified_paths, gate_results, runner=runner)
@@ -488,6 +505,7 @@ def record_implementation(
     author_receipt_sha256: str | None = None,
     now: str | None = None,
     runner: Callable[..., Any] | None = None,
+    approved_identities: Iterable[str] | str | None = None,
 ) -> dict[str, Any]:
     iso_now = now or iso_timestamp()
     now_dt = datetime.datetime.fromisoformat(iso_now)
@@ -512,7 +530,15 @@ def record_implementation(
         return {"status": "refused", "reason_code": art_err, "observed_at": iso_now}
 
     val_ok, val_err, resolved_paths = _validate_impl_preconditions(
-        wi, claim_token, commit_sha, tree_sha, modified_paths, gate_results, now_dt, runner=runner
+        wi,
+        claim_token,
+        commit_sha,
+        tree_sha,
+        modified_paths,
+        gate_results,
+        now_dt,
+        runner=runner,
+        approved_identities=approved_identities,
     )
     if not val_ok:
         return {"status": "refused", "reason_code": val_err, "observed_at": iso_now}

@@ -1,6 +1,6 @@
 ---
 name: authoring-skills-vs-mcp
-description: Use when deciding whether a capability should be a SKILL or an MCP SERVER, and how to author either well. The axis is knowledge-vs-capability: would the agent READ this to know how, or CALL this to do it?
+description: "Use when deciding whether a capability should be a SKILL or an MCP SERVER, and how to author either well. The axis is knowledge-vs-capability: would the agent READ this to know how, or CALL this to do it?"
 ---
 
 # Authoring: Skills vs MCP Servers

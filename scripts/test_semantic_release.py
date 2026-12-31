@@ -220,7 +220,10 @@ class SemanticReleasePolicyTest(unittest.TestCase):
         with (
             patch.object(public_api_stability, "latest_semver_tag", return_value="v0.1.0"),
             patch.object(public_api_stability, "skill_names_at", side_effect=[{"skill-a", "skill-b"}, {"skill-a"}]),
+            patch.object(public_api_stability, "changed_skill_descriptions", return_value=[]),
             patch.object(public_api_stability, "has_breaking_marker", return_value=False),
+            patch.object(public_api_stability, "has_minor_or_major_marker", return_value=False),
+            patch.object(public_api_stability, "_commits_since", return_value=[("fix: tidy", "")]),
         ):
             self.assertEqual(public_api_stability.main(), 1)
 
@@ -228,19 +231,51 @@ class SemanticReleasePolicyTest(unittest.TestCase):
         with (
             patch.object(public_api_stability, "latest_semver_tag", return_value="v0.1.0"),
             patch.object(public_api_stability, "skill_names_at", side_effect=[{"skill-a", "skill-b"}, {"skill-a"}]),
+            patch.object(public_api_stability, "changed_skill_descriptions", return_value=[]),
             patch.object(public_api_stability, "has_breaking_marker", return_value=True),
         ):
             self.assertEqual(public_api_stability.main(), 0)
 
     def test_public_api_stability_no_removal_passes(self) -> None:
         with (
-            patch("public_api_stability.latest_semver_tag", return_value="v0.1.0"),
-            patch("public_api_stability.skill_names_at", side_effect=[{"skill-a"}, {"skill-a", "skill-b"}]),
+            patch.object(public_api_stability, "latest_semver_tag", return_value="v0.1.0"),
+            patch.object(public_api_stability, "skill_names_at", side_effect=[{"skill-a"}, {"skill-a", "skill-b"}]),
+            patch.object(public_api_stability, "changed_skill_descriptions", return_value=[]),
+            patch.object(public_api_stability, "has_breaking_marker", return_value=False),
+            patch.object(public_api_stability, "has_minor_or_major_marker", return_value=True),
+        ):
+            self.assertEqual(public_api_stability.main(), 0)
+
+    def test_public_api_stability_description_change_requires_minor(self) -> None:
+        with (
+            patch.object(public_api_stability, "latest_semver_tag", return_value="v0.1.0"),
+            patch.object(public_api_stability, "skill_names_at", side_effect=[{"skill-a"}, {"skill-a"}]),
+            patch.object(public_api_stability, "changed_skill_descriptions", return_value=["skill-a"]),
+            patch.object(public_api_stability, "has_breaking_marker", return_value=False),
+            patch.object(public_api_stability, "has_minor_or_major_marker", return_value=False),
+            patch.object(public_api_stability, "_commits_since", return_value=[("fix: tweak", "")]),
+        ):
+            self.assertEqual(public_api_stability.main(), 1)
+
+        with (
+            patch.object(public_api_stability, "latest_semver_tag", return_value="v0.1.0"),
+            patch.object(public_api_stability, "skill_names_at", side_effect=[{"skill-a"}, {"skill-a"}]),
+            patch.object(public_api_stability, "changed_skill_descriptions", return_value=["skill-a"]),
+            patch.object(public_api_stability, "has_breaking_marker", return_value=False),
+            patch.object(public_api_stability, "has_minor_or_major_marker", return_value=True),
+        ):
+            self.assertEqual(public_api_stability.main(), 0)
+
+    def test_public_api_stability_wording_only_passes(self) -> None:
+        with (
+            patch.object(public_api_stability, "latest_semver_tag", return_value="v0.1.0"),
+            patch.object(public_api_stability, "skill_names_at", side_effect=[{"skill-a"}, {"skill-a"}]),
+            patch.object(public_api_stability, "changed_skill_descriptions", return_value=[]),
         ):
             self.assertEqual(public_api_stability.main(), 0)
 
     def test_public_api_stability_no_tag_skips(self) -> None:
-        with patch("public_api_stability.latest_semver_tag", return_value=None):
+        with patch.object(public_api_stability, "latest_semver_tag", return_value=None):
             self.assertEqual(public_api_stability.main(), 0)
 
 

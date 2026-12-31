@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import yaml
+
 SKILL_RE = re.compile(r"^---\n(?P<frontmatter>.*?)\n---\n(?P<body>.*)$", re.DOTALL)
 NAME_RE = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
 FRONTMATTER_KEY_RE = re.compile(r"^[a-z][a-z0-9_-]*$")
@@ -78,6 +80,16 @@ def _process_frontmatter_line(
     return _add_frontmatter_entry(data, line, path)
 
 
+def _validate_strict_yaml(frontmatter: str, path: Path) -> dict[str, object]:
+    try:
+        parsed = yaml.safe_load(frontmatter)
+    except yaml.YAMLError as exc:
+        raise ValueError(f"{path}: frontmatter is not valid strict YAML: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError(f"{path}: frontmatter must parse as a YAML mapping")
+    return parsed
+
+
 def parse_frontmatter(text: str, path: Path) -> dict[str, object]:
     match = SKILL_RE.match(text)
     if not match:
@@ -85,11 +97,16 @@ def parse_frontmatter(text: str, path: Path) -> dict[str, object]:
     if not match.group("body").strip():
         raise ValueError(f"{path}: missing skill body after frontmatter")
 
+    frontmatter = match.group("frontmatter")
     data: dict[str, object] = {}
     active_block: str | None = None
-    for line in match.group("frontmatter").splitlines():
+    for line in frontmatter.splitlines():
         if line.strip():
             active_block = _process_frontmatter_line(line, active_block, data, path)
+    parsed = _validate_strict_yaml(frontmatter, path)
+    for key in ("name", "description"):
+        if isinstance(parsed.get(key), str):
+            data[key] = parsed[key]
     return data
 
 

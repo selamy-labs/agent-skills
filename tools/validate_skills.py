@@ -624,12 +624,17 @@ def _is_pinned_action(uses_val: Any, action_name: str) -> bool:
 
 
 QUALITY_JOB_ALLOWED_ACTIONS: frozenset[str] = frozenset(
-    {"actions/checkout@v7.0.0", "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1"}
+    {
+        "actions/checkout@v7.0.0",
+        "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0",
+        "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+    }
 )
 
 ALLOWED_USES_ACTIONS: frozenset[str] = frozenset(
     {
         "actions/checkout@v7.0.0",
+        "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0",
         "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
         "actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5",
     }
@@ -643,6 +648,7 @@ CANONICAL_QUALITY_RUN_ARGVS: frozenset[tuple[str, ...]] = frozenset(
         ("python", "scripts/test_privacy_scan.py"),
         ("python", "scripts/security_scan.py"),
         ("python", "scripts/test_security_scan.py"),
+        ("python", "scripts/check_apm_public_sources.py"),
         ("python", "scripts/public_api_stability.py"),
         ("python", "scripts/test_pr_workflow_cancellation.py"),
         ("python", "scripts/test_semantic_release.py"),
@@ -791,8 +797,9 @@ def _validate_uses_step_inputs(
     errors: list[str],
 ) -> None:
     step_with = step.get("with")
-    if uses == "actions/checkout@v7.0.0":
-        if step_with is not None:
+    if uses in ("actions/checkout@v7.0.0", "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"):
+        allowed_with = ({"fetch-depth": 0},) if job_name == "quality" else (None, {"fetch-depth": 0})
+        if step_with not in allowed_with:
             errors.append(f"step {step_name!r} in '{job_name}' disallowed 'with:' on actions/checkout: {step_with!r}")
     elif uses == "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1" or _is_pinned_action(
         uses, "actions/setup-python"
@@ -912,8 +919,20 @@ def _inspect_tests_step(
     _check_step_coverage_command_order(run_cmd, step_name, job_name, errors)
 
 
+_CHECKOUT_ALLOWED_USES: frozenset[str] = frozenset(
+    {
+        "actions/checkout@v7.0.0",
+        "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0",
+    }
+)
+
+
 def _check_missing_uses_actions(uses_seen: set[str], job_name: str, errors: list[str]) -> None:
+    if not any(u in _CHECKOUT_ALLOWED_USES for u in uses_seen):
+        errors.append(f"job '{job_name}' missing required action: actions/checkout")
     for action in ALLOWED_USES_ACTIONS:
+        if action in _CHECKOUT_ALLOWED_USES:
+            continue
         if action.startswith("actions/setup-go@"):
             if not any(_is_pinned_action(u, "actions/setup-go") for u in uses_seen):
                 errors.append(f"job '{job_name}' missing required action: actions/setup-go (pinned by commit SHA)")
@@ -1236,7 +1255,11 @@ def _check_quality_job_completeness(
     job_name: str,
     errors: list[str],
 ) -> None:
+    if not any(u in _CHECKOUT_ALLOWED_USES for u in uses_seen):
+        errors.append(f"job '{job_name}' missing required action: actions/checkout")
     for action in QUALITY_JOB_ALLOWED_ACTIONS:
+        if action in _CHECKOUT_ALLOWED_USES:
+            continue
         if action not in uses_seen:
             errors.append(f"job '{job_name}' missing required action: {action}")
 
@@ -1375,7 +1398,9 @@ REUSABLE_JOB_REQUIRED_PERMISSIONS: dict[tuple[str, str, str], dict[str, str]] = 
 
 PRIVILEGED_REUSABLE_JOB_ALLOWLIST: frozenset[tuple[str, str, str]] = frozenset(REUSABLE_JOB_REQUIRED_PERMISSIONS.keys())
 
-PRIVILEGED_JOB_ALLOWED_SCRIPTS: frozenset[str] = frozenset({"scripts/semantic_release.py"})
+PRIVILEGED_JOB_ALLOWED_SCRIPTS: frozenset[str] = frozenset(
+    {"scripts/semantic_release.py", "scripts/build_apm_bundle.py"}
+)
 
 PRIVILEGED_SCRIPT_ALLOWED_LOCAL_MODULES: frozenset[str] = frozenset({"tools.release_gate"})
 

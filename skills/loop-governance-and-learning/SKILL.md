@@ -1,6 +1,6 @@
 ---
 name: loop-governance-and-learning
-description: Use after an iteration, bug, review, incident, or repeated failure to decide what durable artifact should change: tests, skills, docs, decision logs, issues, or nothing.
+description: "Use after an iteration, bug, review, incident, or repeated failure to decide what durable artifact should change: tests, skills, docs, decision logs, issues, or nothing."
 ---
 
 # Loop Governance And Learning

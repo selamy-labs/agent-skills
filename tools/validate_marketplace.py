@@ -13,6 +13,13 @@ from typing import Any, cast
 import yaml
 
 try:
+    from tools.agent_plugin_schema import (
+        RELEASE_TAG_EXPRESSION,
+        VERIFY_BUNDLE_VERSION,
+        canonical_bundle_command,
+        validate_plugin_manifest_file,
+    )
+    from tools.generated_copies import validate_generated_copies
     from tools.validate_skills import (
         ALLOWED_JOB_LEVEL_KEYS,
         ALLOWED_USES_ACTIONS,
@@ -32,6 +39,13 @@ except ModuleNotFoundError:
     _root = Path(__file__).resolve().parents[1]
     if str(_root) not in sys.path:
         sys.path.insert(0, str(_root))
+    from tools.agent_plugin_schema import (
+        RELEASE_TAG_EXPRESSION,
+        VERIFY_BUNDLE_VERSION,
+        canonical_bundle_command,
+        validate_plugin_manifest_file,
+    )
+    from tools.generated_copies import validate_generated_copies
     from tools.validate_skills import (
         ALLOWED_JOB_LEVEL_KEYS,
         ALLOWED_USES_ACTIONS,
@@ -51,8 +65,10 @@ except ModuleNotFoundError:
 __all__ = [
     "ALLOWED_JOB_LEVEL_KEYS",
     "ALLOWED_USES_ACTIONS",
+    "CANONICAL_BUNDLE_CMD",
     "CANONICAL_QUALITY_RUN_ARGVS",
     "CANONICAL_TESTS_RUN_ARGVS",
+    "CANONICAL_VERIFY_BUNDLE_CMD",
     "validate_job_level_keys",
     "validate_marketplace_files",
     "validate_quality_workflow",
@@ -68,6 +84,7 @@ REQUIRED_RELEASE_SCANNERS = (
     "test_privacy_scan.py",
     "security_scan.py",
     "test_security_scan.py",
+    "check_apm_public_sources.py",
     "public_api_stability.py",
     "test_pr_workflow_cancellation.py",
     "test_semantic_release.py",
@@ -92,6 +109,8 @@ def _check_plugin_entry(plugin: Any, idx: int) -> list[str]:
     for key in ("name", "source", "version"):
         if not plugin.get(key):
             errors.append(f"marketplace.json plugin #{idx} missing required field {key!r}")
+    if "mcpServers" in plugin:
+        errors.append(f"marketplace.json plugin #{idx} must not declare 'mcpServers' (skills-only plugin)")
     return errors
 
 
@@ -120,49 +139,153 @@ def _validate_marketplace_json(path: Path) -> list[str]:
 
 
 def _validate_plugin_json(path: Path) -> list[str]:
+    return validate_plugin_manifest_file(path)
+
+
+def _load_optional_json_dict(path: Path) -> dict[str, Any] | None:
     if not path.is_file():
-        return [f"Missing plugin manifest: {path}"]
+        return None
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except Exception as exc:
-        return [f"Failed to parse {path}: {exc}"]
-    if not isinstance(data, dict):
-        return [f"{path} root must be a JSON object"]
+    except Exception:
+        return None
+    return data if isinstance(data, dict) else None
 
+
+def _load_optional_yaml_dict(path: Path) -> dict[str, Any] | None:
+    if not path.is_file():
+        return None
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+# Temporary compatibility alias kept alongside the canonical plugin ID so
+# existing Claude Code consumers following the default branch keep loading
+# skills unchanged until they pin a release tag or migrate to
+# selamy-agent-skills. Scheduled for removal in v1.0.0 (no earlier than
+# 2027-03-31).
+LEGACY_COMPAT_PLUGIN_ALIASES: frozenset[str] = frozenset({"selamy-skills"})
+
+
+def _validate_compat_alias_entry(entry: dict[str, Any], idx: int) -> list[str]:
     errors: list[str] = []
-    for key in ("name", "version", "skills"):
-        if not data.get(key):
-            errors.append(f"{path} missing required top-level key {key!r}")
+    name = entry.get("name")
+    if entry.get("source") != "./":
+        errors.append(
+            f"marketplace.json compatibility alias {name!r} (plugins[{idx}]) must share source './' "
+            "(no duplicate skills tree)"
+        )
+    desc = entry.get("description")
+    if not isinstance(desc, str) or "deprecated" not in desc.lower():
+        errors.append(
+            f"marketplace.json compatibility alias {name!r} (plugins[{idx}]) description must state deprecation "
+            "and removal criteria"
+        )
+    return errors
+
+
+def _collect_compat_alias_errors(entries: list[dict[str, Any]], plugin_name: str) -> list[str]:
+    errors: list[str] = []
+    for idx, entry in enumerate(entries):
+        name = entry.get("name")
+        if name != plugin_name and name in LEGACY_COMPAT_PLUGIN_ALIASES:
+            errors.extend(_validate_compat_alias_entry(entry, idx))
+    return errors
+
+
+def _check_marketplace_plugin_names(plugins: list[Any], plugin_name: str) -> list[str]:
+    entries = [p for p in plugins if isinstance(p, dict)]
+    mp_names = [p.get("name") for p in entries]
+    if len(mp_names) != len(set(mp_names)):
+        return [f"marketplace.json plugins {mp_names!r} must not contain duplicate plugin names"]
+    allowed = LEGACY_COMPAT_PLUGIN_ALIASES | {plugin_name}
+    if plugin_name not in mp_names or not set(mp_names).issubset(allowed):
+        return [f"marketplace.json plugins {mp_names!r} must match root plugin.json name {plugin_name!r}"]
+    return _collect_compat_alias_errors(entries, plugin_name)
+
+
+def _check_manifest_name_alignment(root: Path) -> list[str]:
+    mp_data = _load_optional_json_dict(root / ".claude-plugin" / "marketplace.json")
+    plugin_data = _load_optional_json_dict(root / "plugin.json")
+    if mp_data is None or plugin_data is None:
+        return []
+    plugin_name = plugin_data.get("name")
+    plugins = mp_data.get("plugins")
+    if not isinstance(plugin_name, str) or not isinstance(plugins, list) or not plugins:
+        return []
+    errors = _check_marketplace_plugin_names(plugins, plugin_name)
+    apm_data = _load_optional_yaml_dict(root / "apm.yml")
+    if apm_data is not None and apm_data.get("name") != plugin_name:
+        errors.append(f"apm.yml name {apm_data.get('name')!r} must match root plugin.json name {plugin_name!r}")
     return errors
 
 
 def validate_marketplace_files(repo_root: Path | None = None) -> list[str]:
-    """Validate .claude-plugin/marketplace.json and plugin.json."""
+    """Validate .claude-plugin/marketplace.json index and root Agent Plugins 1.0.0 plugin.json."""
     root = repo_root or Path(__file__).resolve().parents[1]
     plugin_dir = root / ".claude-plugin"
     errors: list[str] = []
     errors.extend(_validate_marketplace_json(plugin_dir / "marketplace.json"))
-    errors.extend(_validate_plugin_json(plugin_dir / "plugin.json"))
+    errors.extend(_validate_plugin_json(root / "plugin.json"))
+    errors.extend(_check_manifest_name_alignment(root))
+    errors.extend(validate_generated_copies(root))
+    legacy_plugin = plugin_dir / "plugin.json"
+    if legacy_plugin.exists():
+        errors.append(
+            f"Disallowed legacy second plugin manifest {legacy_plugin}; "
+            "publish Agent Plugins 1.0.0 root plugin.json only"
+        )
+    legacy_mcp = root / "mcp-servers.json"
+    if legacy_mcp.exists():
+        errors.append(f"Disallowed legacy MCP manifest {legacy_mcp}; this plugin is skills-only")
     return errors
 
 
-def _scan_step_for_scanners(run_cmd: str, found_scanners: set[str], errors: list[str]) -> None:
+def _has_working_directory(step: dict[str, Any] | None) -> bool:
+    return step is not None and ("working-directory" in step or "working_directory" in step)
+
+
+def _record_scanner_line(
+    line: str,
+    found_scanners: set[str],
+    errors: list[str],
+    *,
+    step: dict[str, Any] | None = None,
+) -> None:
+    line_errs = check_banned_prefixes_and_operators(line)
+    if line_errs:
+        errors.extend(line_errs)
+        return
+    if line == CANONICAL_VERIFY_BUNDLE_CMD:
+        if _has_working_directory(step):
+            errors.append("bundle verification step in 'verify' must run from repository root (no working-directory)")
+            return
+        found_scanners.add("build_apm_bundle.py")
+        return
+    try:
+        tokens = shlex.split(line, comments=True)
+    except ValueError as exc:
+        errors.append(f"Invalid shell command syntax in line {line!r}: {exc}")
+        return
+    scanner = CANONICAL_RELEASE_SCANNER_COMMANDS.get(tuple(tokens))
+    if scanner:
+        found_scanners.add(scanner)
+
+
+def _scan_step_for_scanners(
+    run_cmd: str,
+    found_scanners: set[str],
+    errors: list[str],
+    *,
+    step: dict[str, Any] | None = None,
+) -> None:
     for raw_line in run_cmd.splitlines():
         line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        line_errs = check_banned_prefixes_and_operators(line)
-        if line_errs:
-            errors.extend(line_errs)
-            continue
-        try:
-            tokens = shlex.split(line, comments=True)
-        except ValueError as exc:
-            errors.append(f"Invalid shell command syntax in line {line!r}: {exc}")
-            continue
-        scanner = CANONICAL_RELEASE_SCANNER_COMMANDS.get(tuple(tokens))
-        if scanner:
-            found_scanners.add(scanner)
+        if line and not line.startswith("#"):
+            _record_scanner_line(line, found_scanners, errors, step=step)
 
 
 def _check_scanner_step_guards(step: dict[str, Any], job_name: str, errors: list[str]) -> None:
@@ -190,11 +313,13 @@ def validate_release_scanners(job: dict[str, Any], job_name: str) -> list[str]:
         if not run_cmd:
             continue
         _check_scanner_step_guards(step, job_name, errors)
-        _scan_step_for_scanners(run_cmd, found_scanners, errors)
+        _scan_step_for_scanners(run_cmd, found_scanners, errors, step=step)
 
     for scanner in REQUIRED_RELEASE_SCANNERS:
         if scanner not in found_scanners:
             errors.append(f"job '{job_name}' missing required scanner: {scanner}")
+    if "build_apm_bundle.py" not in found_scanners:
+        errors.append(f"job '{job_name}' missing required real bundle verification step: scripts/build_apm_bundle.py")
 
     return errors
 
@@ -221,13 +346,19 @@ CANONICAL_SETUP_PYTHON_WITH: dict[str, Any] = {
     "python-version": "3.12",
 }
 CANONICAL_PLAN_CMD: str = "python scripts/semantic_release.py --notes-file release-notes.md"
+CANONICAL_BUNDLE_CMD: str = canonical_bundle_command(RELEASE_TAG_EXPRESSION)
+CANONICAL_VERIFY_BUNDLE_CMD: str = canonical_bundle_command(VERIFY_BUNDLE_VERSION)
 CANONICAL_TAG_CMD_LINES: tuple[str, ...] = (
     'git config user.name "github-actions[bot]"',
     'git config user.email "41898282+github-actions[bot]@users.noreply.github.com"',
+    "git add apm.yml plugin.json .claude-plugin/marketplace.json",
+    'git commit -m "chore(release): stamp ${{ steps.plan.outputs.next_tag }}"',
     'git tag -a "${{ steps.plan.outputs.next_tag }}" -F release-notes.md',
     'git push origin "${{ steps.plan.outputs.next_tag }}"',
 )
-CANONICAL_RELEASE_CMD: str = 'gh release create "${{ steps.plan.outputs.next_tag }}" --notes-file release-notes.md'
+CANONICAL_RELEASE_CMD: str = (
+    'gh release create "${{ steps.plan.outputs.next_tag }}" dist/*.zip dist/*.sha256 --notes-file release-notes.md'
+)
 
 
 def _is_pinned_action(uses_val: Any, action_name: str) -> bool:
@@ -267,43 +398,58 @@ def _check_release_step_2(s2: Any, errors: list[str]) -> None:
         errors.append("job 'release' step 2 must not declare env")
 
 
-def _check_release_step_3(s3: Any, errors: list[str]) -> None:
-    if not isinstance(s3, dict) or s3.get("name") != "Create tag":
-        errors.append("job 'release' step 3 must be Create tag")
+def _check_release_step_3_bundle(s3: Any, errors: list[str]) -> None:
+    if not isinstance(s3, dict) or s3.get("name") != "Build APM bundle":
+        errors.append("job 'release' step 3 must be Build APM bundle")
         return
     if s3.get("if") != "steps.plan.outputs.release_needed == 'true'":
         errors.append("job 'release' step 3 must check release_needed")
-    lines = tuple(line.strip() for line in str(s3.get("run", "")).strip().splitlines() if line.strip())
-    if lines != CANONICAL_TAG_CMD_LINES:
-        errors.append("job 'release' step 3 must run exact canonical git tag and push commands")
+    if str(s3.get("run", "")).strip() != CANONICAL_BUNDLE_CMD:
+        errors.append("job 'release' step 3 must run canonical build_apm_bundle.py command")
+    if _has_working_directory(s3):
+        errors.append("job 'release' step 3 must run from repository root (no working-directory)")
     if "env" in s3:
         errors.append("job 'release' step 3 must not declare env")
 
 
-def _check_release_step_4(s4: Any, errors: list[str]) -> None:
-    if not isinstance(s4, dict) or s4.get("name") != "Create GitHub release":
-        errors.append("job 'release' step 4 must be Create GitHub release")
+def _check_release_step_4_tag(s4: Any, errors: list[str]) -> None:
+    if not isinstance(s4, dict) or s4.get("name") != "Create tag":
+        errors.append("job 'release' step 4 must be Create tag")
         return
     if s4.get("if") != "steps.plan.outputs.release_needed == 'true'":
         errors.append("job 'release' step 4 must check release_needed")
-    if str(s4.get("run", "")).strip() != CANONICAL_RELEASE_CMD:
-        errors.append("job 'release' step 4 must run canonical gh release create")
-    if s4.get("env") != {"GH_TOKEN": "${{ github.token }}"}:
-        errors.append("job 'release' step 4 env must be exactly GH_TOKEN")
+    lines = tuple(line.strip() for line in str(s4.get("run", "")).strip().splitlines() if line.strip())
+    if lines != CANONICAL_TAG_CMD_LINES:
+        errors.append("job 'release' step 4 must run exact canonical git tag and push commands")
+    if "env" in s4:
+        errors.append("job 'release' step 4 must not declare env")
+
+
+def _check_release_step_5_release(s5: Any, errors: list[str]) -> None:
+    if not isinstance(s5, dict) or s5.get("name") != "Create GitHub release":
+        errors.append("job 'release' step 5 must be Create GitHub release")
+        return
+    if s5.get("if") != "steps.plan.outputs.release_needed == 'true'":
+        errors.append("job 'release' step 5 must check release_needed")
+    if str(s5.get("run", "")).strip() != CANONICAL_RELEASE_CMD:
+        errors.append("job 'release' step 5 must run canonical gh release create")
+    if s5.get("env") != {"GH_TOKEN": "${{ github.token }}"}:
+        errors.append("job 'release' step 5 env must be exactly GH_TOKEN")
 
 
 def _check_release_publish_steps(steps: Any, errors: list[str]) -> None:
     if not isinstance(steps, list):
         errors.append("job 'release' steps must be a list")
         return
-    if len(steps) != 5:
-        errors.append(f"job 'release' must have exactly 5 canonical steps, got {len(steps)}")
+    if len(steps) != 6:
+        errors.append(f"job 'release' must have exactly 6 canonical steps, got {len(steps)}")
         return
     _check_release_step_0(steps[0], errors)
     _check_release_step_1(steps[1], errors)
     _check_release_step_2(steps[2], errors)
-    _check_release_step_3(steps[3], errors)
-    _check_release_step_4(steps[4], errors)
+    _check_release_step_3_bundle(steps[3], errors)
+    _check_release_step_4_tag(steps[4], errors)
+    _check_release_step_5_release(steps[5], errors)
 
 
 def validate_release_publish_job(job: dict[str, Any], job_name: str = "release") -> list[str]:

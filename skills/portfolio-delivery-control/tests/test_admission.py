@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Tests for admission and claim logic in portfolio delivery control."""
 
+import os
 import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
@@ -38,6 +40,16 @@ class TestAdmission(unittest.TestCase):
 
         self.c_sha = "1" * 40
         self.t_sha = "2" * 40
+        self._env_patch = mock.patch.dict(
+            os.environ,
+            {
+                "DELIVERY_CONTROL_APPROVED_IDENTITIES": (
+                    "ci-bot <ci-bot@example.invalid>,review-bot <review-bot@example.invalid>"
+                ),
+            },
+        )
+        self._env_patch.start()
+        self.addCleanup(self._env_patch.stop)
 
     def tearDown(self) -> None:
         shutil.rmtree(self.temp_dir, ignore_errors=True)
@@ -221,9 +233,7 @@ class TestAdmission(unittest.TestCase):
                 return 0, "skills/portfolio-delivery-control/scripts/workflow.py\n"
             if "log" in cmd:
                 author_log = (
-                    "claude-cir <claude-cir@selamy.dev>\n"
-                    "selamy-labs-bot <346154065+selamy-labs-bot@users.noreply.github.com>\n"
-                    f"{self.t_sha}\nparent\n"
+                    f"review-bot <review-bot@example.invalid>\nci-bot <ci-bot@example.invalid>\n{self.t_sha}\nparent\n"
                 )
                 return 0, author_log
             return 0, ""
@@ -291,7 +301,11 @@ class TestAdmission(unittest.TestCase):
 
         def runner_unapproved_author(cmd: list[str], cwd: str | None = None) -> tuple[int, str]:
             if "log" in cmd:
-                return 0, f"evil-hacker <evil@hack.com>\nevil-committer <evil@hack.com>\n{self.t_sha}\nparent\n"
+                return (
+                    0,
+                    "evil-hacker <evil@example.invalid>\n"
+                    f"evil-committer <evil@example.invalid>\n{self.t_sha}\nparent\n",
+                )
             return 0, ""
 
         valid_gates = {
@@ -441,7 +455,7 @@ class TestAdmission(unittest.TestCase):
         c_res = claim_work(
             control_dir=str(self.state_dir),
             work_id="selamy-labs-agent-skills-152-TASK_01",
-            owner="selamy-labs-bot",
+            owner="ci-bot",
             session_id="sess-impl",
             worktree=str(self.worktree),
         )
@@ -500,7 +514,7 @@ class TestAdmission(unittest.TestCase):
         c_res = claim_work(
             control_dir=str(self.state_dir),
             work_id="selamy-labs-agent-skills-152-TASK_01",
-            owner="selamy-labs-bot",
+            owner="ci-bot",
             session_id="sess-impl",
             worktree=str(self.worktree),
         )
@@ -522,9 +536,7 @@ class TestAdmission(unittest.TestCase):
             if "log" in " ".join(cmd):
                 return (
                     0,
-                    f"selamy-labs-bot <346154065+selamy-labs-bot@users.noreply.github.com>\n"
-                    f"selamy-labs-bot <346154065+selamy-labs-bot@users.noreply.github.com>\n"
-                    f"{'3' * 40}\n",
+                    f"ci-bot <ci-bot@example.invalid>\nci-bot <ci-bot@example.invalid>\n{'3' * 40}\n",
                 )
             return 0, ""
 
@@ -544,9 +556,7 @@ class TestAdmission(unittest.TestCase):
             if "log" in " ".join(cmd):
                 return (
                     0,
-                    f"selamy-labs-bot <346154065+selamy-labs-bot@users.noreply.github.com>\n"
-                    f"selamy-labs-bot <346154065+selamy-labs-bot@users.noreply.github.com>\n"
-                    f"{self.t_sha}\n",
+                    f"ci-bot <ci-bot@example.invalid>\nci-bot <ci-bot@example.invalid>\n{self.t_sha}\n",
                 )
             if "diff-tree" in " ".join(cmd):
                 return 0, ""
@@ -571,9 +581,7 @@ class TestAdmission(unittest.TestCase):
             if "log" in " ".join(cmd):
                 return (
                     0,
-                    f"selamy-labs-bot <346154065+selamy-labs-bot@users.noreply.github.com>\n"
-                    f"selamy-labs-bot <346154065+selamy-labs-bot@users.noreply.github.com>\n"
-                    f"{self.t_sha}\n",
+                    f"ci-bot <ci-bot@example.invalid>\nci-bot <ci-bot@example.invalid>\n{self.t_sha}\n",
                 )
             return 0, ""
 
@@ -624,7 +632,7 @@ class TestAdmission(unittest.TestCase):
         c_res = claim_work(
             control_dir=str(self.state_dir),
             work_id="selamy-labs-agent-skills-152-TASK_01",
-            owner="selamy-labs-bot",
+            owner="ci-bot",
             session_id="sess-impl",
             worktree=str(self.worktree),
             now="2026-11-03T10:00:00Z",
@@ -660,9 +668,7 @@ class TestAdmission(unittest.TestCase):
             if "log" in " ".join(cmd):
                 return (
                     0,
-                    f"selamy-labs-bot <346154065+selamy-labs-bot@users.noreply.github.com>\n"
-                    f"unapproved-committer <bad@example.com>\n"
-                    f"{self.t_sha}\n",
+                    f"ci-bot <ci-bot@example.invalid>\nunapproved-committer <bad@example.com>\n{self.t_sha}\n",
                 )
             return 0, ""
 
@@ -685,9 +691,7 @@ class TestAdmission(unittest.TestCase):
             if "log" in " ".join(cmd):
                 return (
                     0,
-                    f"selamy-labs-bot <346154065+selamy-labs-bot@users.noreply.github.com>\n"
-                    f"selamy-labs-bot <346154065+selamy-labs-bot@users.noreply.github.com>\n"
-                    f"{self.t_sha}\n",
+                    f"ci-bot <ci-bot@example.invalid>\nci-bot <ci-bot@example.invalid>\n{self.t_sha}\n",
                 )
             return 0, ""
 
@@ -740,7 +744,7 @@ class TestAdmission(unittest.TestCase):
         c1 = claim_work(
             control_dir=str(self.state_dir),
             work_id="selamy-labs-agent-skills-152-TASK_01",
-            owner="selamy-labs-bot",
+            owner="ci-bot",
             session_id="sess-impl",
             worktree=str(self.worktree),
         )
@@ -748,7 +752,7 @@ class TestAdmission(unittest.TestCase):
         c2 = claim_work(
             control_dir=str(self.state_dir),
             work_id="selamy-labs-agent-skills-152-TASK_01",
-            owner="selamy-labs-bot",
+            owner="ci-bot",
             session_id="sess-impl",
             worktree=str(self.worktree),
         )
@@ -758,6 +762,42 @@ class TestAdmission(unittest.TestCase):
         ok_wt, err_wt, _ = validate_worktree("\0badpath")
         self.assertFalse(ok_wt)
         self.assertEqual(err_wt, "INVALID_WORKTREE_PATH")
+
+    def test_record_implementation_fails_closed_without_approved_identities(self) -> None:
+        admit_work(
+            control_dir=str(self.state_dir),
+            repo="selamy-labs/agent-skills",
+            issue_num=152,
+            spec_path=str(self.spec_file),
+            task_id="TASK_01",
+            allowed_roots=[str(self.temp_dir)],
+        )
+        claim = claim_work(
+            control_dir=str(self.state_dir),
+            work_id="selamy-labs-agent-skills-152-TASK_01",
+            owner="ci-bot",
+            session_id="sess-impl",
+            worktree=str(self.worktree),
+        )
+
+        def runner(cmd: list[str], cwd: Any = None) -> tuple[int, str]:
+            if "log" in cmd:
+                return 0, f"ci-bot <ci-bot@example.invalid>\nci-bot <ci-bot@example.invalid>\n{self.t_sha}\nparent\n"
+            if "diff-tree" in cmd:
+                return 0, "src/app.py\n"
+            return 0, ""
+
+        with mock.patch.dict(os.environ, {}, clear=True):
+            res = record_implementation(
+                control_dir=str(self.state_dir),
+                work_id="selamy-labs-agent-skills-152-TASK_01",
+                claim_token=claim["claim_token"],
+                commit_sha=self.c_sha,
+                tree_sha=self.t_sha,
+                runner=runner,
+            )
+            self.assertEqual(res.get("status"), "refused")
+            self.assertEqual(res.get("reason_code"), "DISALLOWED_AUTHOR_IDENTITY")
 
 
 if __name__ == "__main__":

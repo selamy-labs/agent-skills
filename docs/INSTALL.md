@@ -1,40 +1,58 @@
-# Installing the `selamy-skills` plugin
+# Installing the `selamy-agent-skills` plugin
 
-This repository is both a **Claude Code plugin** (`.claude-plugin/plugin.json`)
-and a single-plugin **marketplace** (`.claude-plugin/marketplace.json`). One
-versioned unit bundles every skill under `skills/` plus four MCP servers
-(`laneq`, `reddit`, `dispatch`, `memory`).
+This repository publishes **skills only** in the open
+[Agent Plugins 1.0.0](https://agent-plugins.org/) specification (root
+`plugin.json` validated against
+`https://agent-plugins.org/schemas/1.0.0/plugin.schema.json`, plus `skills/`).
+`.claude-plugin/marketplace.json` is a catalog index pointing at the same
+Agent Plugins 1.0.0 root — it is not a second package format.
 
-The mechanics below are grounded in the official Claude Code documentation:
+MCP servers are intentionally **not** bundled here; manage MCP servers
+separately until all supported clients read Agent Plugins `mcp.json`.
 
-- Plugins reference: <https://code.claude.com/docs/en/plugins-reference>
-- Plugin marketplaces: <https://code.claude.com/docs/en/plugin-marketplaces>
+## Release bundle and checksums
 
-## What the plugin bundles
+Each GitHub release uses pinned Microsoft APM (`v1.0.2`) to build a
+deterministic **Agent Plugins 1.0.0** `.zip` archive (`apm pack --format
+agent-plugin --archive`), validated against the published 1.0.0 schema, and
+attaches:
 
-| Component | Where it comes from | How it is declared |
-| --- | --- | --- |
-| Skills | `skills/<name>/SKILL.md` (auto-discovered) | `"skills": "./skills/"` in `plugin.json` |
-| MCP servers | published packages launched via `uvx` | `"mcpServers": "./mcp-servers.json"` in `plugin.json` |
+- `selamy-agent-skills-<version>.zip`
+- `selamy-agent-skills-<version>.zip.sha256` (archive checksum)
+- `selamy-agent-skills-<version>.contents.sha256` (sorted per-file hashes)
+- `selamy-agent-skills-<version>.contents-list.sha256` (content-list checksum)
 
-Plugin MCP servers start automatically when the plugin is enabled and appear as
-standard MCP tools. They go through the same per-server approval as a project
-`.mcp.json` (you approve each server once on first use).
+APM is used for manifest pinning (`apm.yml`) and release packing; clients
+install with their own native commands below.
 
-## Reproducible (pinned) per-workload declaration
+Verify checksums after downloading a release archive:
 
-There are **two independent pins** (per the docs):
+```bash
+sha256sum -c selamy-agent-skills-<version>.zip.sha256
+sha256sum -c selamy-agent-skills-<version>.contents-list.sha256
+unzip selamy-agent-skills-<version>.zip
+```
 
-1. **Marketplace source** — where the `marketplace.json` catalog is fetched
-   from. Set in `extraKnownMarketplaces`. Supports `ref` (branch/tag) but
-   **not** `sha`.
-2. **Plugin source** — where the plugin itself is fetched. This plugin uses the
-   relative `"source": "./"`, so the plugin is fetched from the same commit the
-   marketplace `ref` resolves to. Pinning the marketplace `ref` to a release tag
-   therefore pins both.
+## Install with each client's own command
 
-Add this to a workload's `.claude/settings.json`. Pin `ref` to the release tag
-you have verified (replace `vX.Y.Z`):
+### Claude Code
+
+Install from the marketplace index (or pin a release tag in
+`.claude/settings.json`):
+
+```bash
+claude plugin marketplace add selamy-labs/agent-skills
+claude plugin install selamy-agent-skills@selamy-labs
+```
+
+Or in one step inside Claude Code (2.1.275+):
+
+```text
+/plugin install selamy-agent-skills --marketplace selamy-labs/agent-skills
+```
+
+For reproducible pinned workloads, declare a release tag `ref` in
+`.claude/settings.json`:
 
 ```json
 {
@@ -48,56 +66,60 @@ you have verified (replace `vX.Y.Z`):
     }
   },
   "enabledPlugins": {
-    "selamy-skills@selamy-labs": true
+    "selamy-agent-skills@selamy-labs": true
   }
 }
 ```
 
-When the workspace is trusted, Claude Code prompts to install the marketplace and
-enables the plugin. To roll the fleet forward, bump `ref` to the next tag in each
-workload's `settings.json` — nothing else changes.
+### Deprecated compatibility alias (`selamy-skills`)
 
-> Pin to a **tag**, never a moving branch like `main`. A tag is a reproducible
-> install; `main` silently changes under you.
+`.claude-plugin/marketplace.json` temporarily retains a compatibility entry
+named `selamy-skills` pointing at the same repository root (`"./"`, skills
+only, no duplicate `skills/` copy) alongside `selamy-agent-skills`. Existing
+Claude Code configurations that enable `selamy-skills@selamy-labs` without a
+pinned tag continue loading the same skill catalog unchanged across the
+transition.
 
-## The four bundled MCP servers
+- New installations and Codex CLI must use `selamy-agent-skills@selamy-labs`.
+- The `selamy-skills` alias is **skills only** (no bundled MCP servers);
+  workloads requiring legacy bundled MCP servers should pin a pre-`v0.83.0`
+  release tag.
+- **Removal schedule:** the `selamy-skills` marketplace alias is scheduled for
+  removal in **`v1.0.0`** (and **no earlier than 2027-03-31**), once existing
+  consumers have pinned a release tag or migrated to `selamy-agent-skills`.
 
-Declared in `mcp-servers.json`. Each launches its published console-script entry
-point through `uvx`, pinned to a release **tag** so installs are reproducible:
+### Codex CLI
 
-| Server name | Source repo | Entry point | Pin |
-| --- | --- | --- | --- |
-| `laneq` | `selamy-labs/laneq` | `laneq-mcp` | tag `v0.4.0` |
-| `reddit` | `selamy-labs/reddit-mcp` | `reddit-mcp` | tag `v0.1.0` |
-| `dispatch` | `selamy-labs/dispatch-mcp` | `dispatch-mcp` | tag `v0.1.0` |
-| `memory` | `selamy-labs/memory-mcp` | `memory-mcp` | tag `v0.1.0` |
+Codex reads the same marketplace index and Agent Plugins 1.0.0 root:
 
-In every repo the `mcp` SDK is an **optional** dependency (extra `[mcp]`), and
-the MCP entry point only exists from the tagged version above (for `laneq` the
-`laneq-mcp` entry point and the `[mcp]` extra are on `v0.4.0`, not the older
-`v0.3.0`). Each launch therefore installs the extra and pins to the tag:
-
-```
-uvx --from "laneq[mcp] @ git+https://github.com/selamy-labs/laneq@v0.4.0" laneq-mcp
+```bash
+codex plugin marketplace add <local-clone-or-repo-url>
+codex plugin add selamy-agent-skills@selamy-labs
 ```
 
-Without the `[mcp]` extra the entry point ImportErrors at launch
-(`requires the 'mcp' package`); with it, the server starts. To roll a server
-forward, cut a new tag in its repo and bump the `@vX.Y.Z` in `mcp-servers.json`.
+### Antigravity
 
-### Runtime requirements on each workload
+Install from an unpacked release bundle directory (or local checkout):
 
-- **`uvx`** (from [uv](https://docs.astral.sh/uv/)) must be on `PATH`.
-- **git access to the source repos.** `uvx --from "<pkg>[mcp] @ git+https://github.com/..."`
-  performs a git fetch at launch, so the host needs read access to each repo. If
-  any repo is not publicly readable, configure a git credential helper (or a
-  token-bearing remote) before enabling the plugin; otherwise the MCP server
-  fails to start. Check the `/plugin` Errors tab if a server does not appear.
-- `laneq` resolves its queue database from the `LANEQ_DB` environment variable
-  (shared with the `laneq` CLI). Set it on the workload if you need a specific
-  queue location.
+```bash
+agy plugin validate ./selamy-agent-skills-<version>
+agy plugin install ./selamy-agent-skills-<version>
+```
 
-> Bare PyPI names are intentionally **not** used: the names `laneq`,
-> `reddit-mcp`, and `memory-mcp` are already taken on PyPI by unrelated
-> projects. Installing by PyPI name would pull the wrong package, so every
-> server is sourced from its `selamy-labs` git repo.
+### Gemini CLI
+
+Gemini CLI's extension loader does not yet read Agent Plugins 1.0.0
+`plugin.json`. Install the skills directly from the unpacked bundle's
+`skills/` directory:
+
+```bash
+gemini skills install ./selamy-agent-skills-<version>/skills --scope user
+```
+
+## Public-source policy and immutability
+
+CI runs `scripts/check_apm_public_sources.py` on every pull request and
+release so non-public or external dependencies cannot enter `apm.yml`.
+Install and upgrade plugins only from pinned, verified release tags outside
+live agent sessions; a running agent must never install or modify its own
+skills at runtime.

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,7 @@ import unittest
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from unittest import mock
 from unittest.mock import patch
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
@@ -51,9 +53,9 @@ from providers import (  # noqa: E402
 
 def _init_git_repo(repo_dir: Path) -> str:
     subprocess.run(["git", "init", "-b", "main"], cwd=repo_dir, check=True, capture_output=True)
-    subprocess.run(["git", "config", "user.name", "selamy-labs-bot"], cwd=repo_dir, check=True)
+    subprocess.run(["git", "config", "user.name", "ci-bot"], cwd=repo_dir, check=True)
     subprocess.run(
-        ["git", "config", "user.email", "346154065+selamy-labs-bot@users.noreply.github.com"],
+        ["git", "config", "user.email", "ci-bot@example.invalid"],
         cwd=repo_dir,
         check=True,
     )
@@ -97,7 +99,7 @@ def _merge_flow_cmd_dispatch(
     post_head_mismatch: bool,
 ) -> tuple[int, str]:
     if "api user" in cmd_str:
-        return 0, json.dumps({"login": "selamy-labs-bot", "type": "Bot"})
+        return 0, json.dumps({"login": "ci-bot", "type": "Bot"})
     if "pr checks" in cmd_str:
         bucket = "pass" if ci_pass else "fail"
         return 0, json.dumps([{"name": "test", "state": "COMPLETED", "bucket": bucket, "workflow": "CI"}])
@@ -169,6 +171,17 @@ class TestProviders(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.worktree = Path(self.temp_dir.name)
         self.c_sha = _init_git_repo(self.worktree)
+        self._env_patch = mock.patch.dict(
+            os.environ,
+            {
+                "DELIVERY_CONTROL_APPROVED_IDENTITIES": (
+                    "ci-bot <ci-bot@example.invalid>,review-bot <review-bot@example.invalid>"
+                ),
+                "DELIVERY_CONTROL_ALLOWED_MERGE_IDENTITIES": "ci-bot,review-bot",
+            },
+        )
+        self._env_patch.start()
+        self.addCleanup(self._env_patch.stop)
 
     def tearDown(self) -> None:
         self.temp_dir.cleanup()
@@ -180,8 +193,8 @@ class TestProviders(unittest.TestCase):
     def test_inspect_git_commit(self) -> None:
         ok, author, committer, tree, _ = inspect_git_commit(self.worktree, self.c_sha)
         self.assertTrue(ok)
-        self.assertIn("selamy-labs-bot", author)
-        self.assertIn("selamy-labs-bot", committer)
+        self.assertIn("ci-bot", author)
+        self.assertIn("ci-bot", committer)
         self.assertEqual(len(tree), 40)
 
     def test_inspect_git_commit_failures(self) -> None:
@@ -198,12 +211,24 @@ class TestProviders(unittest.TestCase):
         self.assertFalse(ok2)
 
     def test_is_approved_identity(self) -> None:
-        self.assertTrue(is_approved_identity("selamy-labs-bot <346154065+selamy-labs-bot@users.noreply.github.com>"))
-        self.assertTrue(is_approved_identity("claude-cir <claude-cir@selamy.dev>"))
-        self.assertTrue(is_approved_identity("<346154065+selamy-labs-bot@users.noreply.github.com>"))
+        self.assertTrue(is_approved_identity("ci-bot <ci-bot@example.invalid>"))
+        self.assertTrue(is_approved_identity("review-bot <review-bot@example.invalid>"))
+        self.assertTrue(is_approved_identity("<ci-bot@example.invalid>"))
         self.assertFalse(is_approved_identity("unknown-dev <dev@example.com>"))
-        self.assertFalse(is_approved_identity("selamy-labs-bot <wrong-email@example.com>"))
+        self.assertFalse(is_approved_identity("ci-bot <wrong-email@example.com>"))
         self.assertFalse(is_approved_identity("<wrong-email@example.com>"))
+
+    def test_is_approved_identity_fails_closed_without_setting(self) -> None:
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(is_approved_identity("ci-bot <ci-bot@example.invalid>"))
+            self.assertFalse(is_approved_identity("ci-bot"))
+            self.assertFalse(is_approved_identity("review-bot <review-bot@example.invalid>"))
+            self.assertTrue(
+                is_approved_identity(
+                    "custom-bot <custom@example.invalid>",
+                    approved_identities=["custom-bot <custom@example.invalid>"],
+                )
+            )
 
     def test_get_remote_branch_sha_exact_ref_matching(self) -> None:
         def mock_runner(cmd: list[str], cwd: Any = None) -> tuple[int, str]:
@@ -251,8 +276,8 @@ class TestProviders(unittest.TestCase):
         self.assertFalse(is_hex_64(12345))
         self.assertFalse(is_hex_64("z" * 64))
 
-        self.assertTrue(is_approved_identity("selamy-labs-bot"))
-        self.assertTrue(is_approved_identity("claude-cir"))
+        self.assertTrue(is_approved_identity("ci-bot"))
+        self.assertTrue(is_approved_identity("review-bot"))
         self.assertFalse(is_approved_identity("unauthorized-user"))
 
     def test_sha256_and_timestamp(self) -> None:
@@ -329,64 +354,74 @@ class TestProviders(unittest.TestCase):
 
     def test_verify_provider_bot_actor(self) -> None:
         def ok_bot_runner(cmd: list[str], cwd: Any = None) -> tuple[int, str]:
-            return 0, json.dumps({"login": "selamy-labs-bot", "type": "Bot"})
+            return 0, json.dumps({"login": "ci-bot", "type": "Bot"})
 
-        ok, err = verify_provider_bot_actor(self.worktree, runner=ok_bot_runner)
+        ok, err = verify_provider_bot_actor(self.worktree, "ci-bot", runner=ok_bot_runner)
         self.assertTrue(ok)
         self.assertEqual(err, "")
 
         def unapproved_runner(cmd: list[str], cwd: Any = None) -> tuple[int, str]:
             return 0, json.dumps({"login": "random-user", "type": "User"})
 
-        ok_bad, err_bad = verify_provider_bot_actor(self.worktree, runner=unapproved_runner)
+        ok_bad, err_bad = verify_provider_bot_actor(self.worktree, "ci-bot", runner=unapproved_runner)
         self.assertFalse(ok_bad)
         self.assertEqual(err_bad, "DISALLOWED_MERGE_IDENTITY")
+
+        with mock.patch.dict(os.environ, {}, clear=True):
+            ok_missing, err_missing = verify_provider_bot_actor(self.worktree, "ci-bot", runner=ok_bot_runner)
+            self.assertFalse(ok_missing)
+            self.assertEqual(err_missing, "DISALLOWED_MERGE_IDENTITY")
+            ok_none, err_none = verify_provider_bot_actor(self.worktree, None, runner=ok_bot_runner)
+            self.assertFalse(ok_none)
+            self.assertEqual(err_none, "DISALLOWED_MERGE_IDENTITY")
 
     def test_verify_provider_bot_actor_variations(self) -> None:
         def auth_fallback_runner(cmd: list[str], cwd: Any = None) -> tuple[int, str]:
             if "api user" in " ".join(cmd):
                 return 1, "Forbidden"
             if "auth status" in " ".join(cmd):
-                return 0, "Logged in to github.com account selamy-labs-bot"
+                return 0, "Logged in to github.com account ci-bot"
             return 0, ""
 
-        ok, err = verify_provider_bot_actor(self.worktree, "selamy-labs-bot", runner=auth_fallback_runner)
+        ok, err = verify_provider_bot_actor(self.worktree, "ci-bot", runner=auth_fallback_runner)
         self.assertTrue(ok)
         self.assertEqual(err, "")
 
         def auth_fail_runner(cmd: list[str], cwd: Any = None) -> tuple[int, str]:
             return 1, "Not logged in"
 
-        ok2, err2 = verify_provider_bot_actor(self.worktree, "selamy-labs-bot", runner=auth_fail_runner)
+        ok2, err2 = verify_provider_bot_actor(self.worktree, "ci-bot", runner=auth_fail_runner)
         self.assertFalse(ok2)
         self.assertEqual(err2, "PROVIDER_AUTH_FAILED")
 
         def prefix_runner(cmd: list[str], cwd: Any = None) -> tuple[int, str]:
-            return 0, json.dumps({"login": "selamy-labs-bot[bot]", "type": "Bot"})
+            return 0, json.dumps({"login": "ci-bot[bot]", "type": "Bot"})
 
-        ok3, err3 = verify_provider_bot_actor(self.worktree, "selamy-labs-bot", runner=prefix_runner)
+        ok3, err3 = verify_provider_bot_actor(self.worktree, "ci-bot", runner=prefix_runner)
         self.assertTrue(ok3)
 
         def bad_json_runner(cmd: list[str], cwd: Any = None) -> tuple[int, str]:
             return 0, "corrupted json"
 
-        ok4, err4 = verify_provider_bot_actor(self.worktree, "selamy-labs-bot", runner=bad_json_runner)
+        ok4, err4 = verify_provider_bot_actor(self.worktree, "ci-bot", runner=bad_json_runner)
         self.assertFalse(ok4)
         self.assertEqual(err4, "PROVIDER_AUTH_FAILED")
 
         def list_json_runner(cmd: list[str], cwd: Any = None) -> tuple[int, str]:
             return 0, json.dumps(["not-a-dict"])
 
-        ok5, err5 = verify_provider_bot_actor(self.worktree, "selamy-labs-bot", runner=list_json_runner)
+        ok5, err5 = verify_provider_bot_actor(self.worktree, "ci-bot", runner=list_json_runner)
         self.assertFalse(ok5)
         self.assertEqual(err5, "DISALLOWED_MERGE_IDENTITY")
 
     def test_is_provider_bot_login_allowed(self) -> None:
-        self.assertTrue(_is_provider_bot_login_allowed("selamy-labs-bot", "Bot", "selamy-labs-bot"))
-        self.assertTrue(_is_provider_bot_login_allowed("claude-cir", "Bot", "claude-cir"))
-        self.assertTrue(_is_provider_bot_login_allowed("selamy-labs-bot[bot]", "Bot", "selamy-labs-bot"))
-        self.assertFalse(_is_provider_bot_login_allowed("random-user", "User", "selamy-labs-bot"))
-        self.assertFalse(_is_provider_bot_login_allowed("attacker[bot]", "Bot", "selamy-labs-bot"))
+        self.assertTrue(_is_provider_bot_login_allowed("ci-bot", "Bot", "ci-bot"))
+        self.assertTrue(_is_provider_bot_login_allowed("review-bot", "Bot", "review-bot"))
+        self.assertTrue(_is_provider_bot_login_allowed("ci-bot[bot]", "Bot", "ci-bot"))
+        self.assertFalse(_is_provider_bot_login_allowed("random-user", "User", "ci-bot"))
+        self.assertFalse(_is_provider_bot_login_allowed("attacker[bot]", "Bot", "ci-bot"))
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(_is_provider_bot_login_allowed("ci-bot", "Bot", "ci-bot"))
 
     # --------------------------------------------------------------------------
     # Push & PR Publishing
@@ -995,7 +1030,7 @@ class TestProviders(unittest.TestCase):
             return 0, ""
 
         ok1, res1 = reconcile_and_merge_pr(
-            self.worktree, "152", self.c_sha, merge_identity="selamy-labs-bot", runner=disallowed_actor_runner
+            self.worktree, "152", self.c_sha, merge_identity="ci-bot", runner=disallowed_actor_runner
         )
         self.assertFalse(ok1)
         self.assertEqual(res1.get("reason_code"), "DISALLOWED_MERGE_IDENTITY")
@@ -1003,23 +1038,27 @@ class TestProviders(unittest.TestCase):
     def test_reconcile_and_merge_pr_view_failed(self) -> None:
         def pr_view_fail_runner(cmd: list[str], cwd: Any = None) -> tuple[int, str]:
             if "api user" in " ".join(cmd):
-                return 0, json.dumps({"login": "selamy-labs-bot", "type": "Bot"})
+                return 0, json.dumps({"login": "ci-bot", "type": "Bot"})
             if "pr view" in " ".join(cmd):
                 return 1, "PR not found"
             return 0, ""
 
-        ok2, res2 = reconcile_and_merge_pr(self.worktree, "152", self.c_sha, runner=pr_view_fail_runner)
+        ok2, res2 = reconcile_and_merge_pr(
+            self.worktree, "152", self.c_sha, merge_identity="ci-bot", runner=pr_view_fail_runner
+        )
         self.assertFalse(ok2)
         self.assertEqual(res2.get("reason_code"), "PR_VIEW_FAILED")
 
         def bad_json_runner(cmd: list[str], cwd: Any = None) -> tuple[int, str]:
             if "api user" in " ".join(cmd):
-                return 0, json.dumps({"login": "selamy-labs-bot", "type": "Bot"})
+                return 0, json.dumps({"login": "ci-bot", "type": "Bot"})
             if "pr view" in " ".join(cmd):
                 return 0, "not json"
             return 0, ""
 
-        ok_bj, res_bj = reconcile_and_merge_pr(self.worktree, "152", self.c_sha, runner=bad_json_runner)
+        ok_bj, res_bj = reconcile_and_merge_pr(
+            self.worktree, "152", self.c_sha, merge_identity="ci-bot", runner=bad_json_runner
+        )
         self.assertFalse(ok_bj)
         self.assertEqual(res_bj.get("reason_code"), "PR_VIEW_FAILED")
 
@@ -1027,7 +1066,7 @@ class TestProviders(unittest.TestCase):
         def already_merged_runner(cmd: list[str], cwd: Any = None) -> tuple[int, str]:
             cmd_str = " ".join(cmd)
             if "api user" in cmd_str:
-                return 0, json.dumps({"login": "selamy-labs-bot", "type": "Bot"})
+                return 0, json.dumps({"login": "ci-bot", "type": "Bot"})
             if "pr checks" in cmd_str:
                 return 0, json.dumps([{"name": "CI", "state": "SUCCESS", "bucket": "pass", "workflow": "CI"}])
             if "pr view" in cmd_str:
@@ -1042,7 +1081,9 @@ class TestProviders(unittest.TestCase):
                 )
             return 0, ""
 
-        ok4, res4 = reconcile_and_merge_pr(self.worktree, "152", self.c_sha, runner=already_merged_runner)
+        ok4, res4 = reconcile_and_merge_pr(
+            self.worktree, "152", self.c_sha, merge_identity="ci-bot", runner=already_merged_runner
+        )
         self.assertTrue(ok4)
         self.assertTrue(res4.get("reconciled_existing_effect"))
         self.assertEqual(res4.get("merge_commit_sha"), "d" * 40)
@@ -1051,12 +1092,14 @@ class TestProviders(unittest.TestCase):
         def no_base_runner(cmd: list[str], cwd: Any = None) -> tuple[int, str]:
             cmd_str = " ".join(cmd)
             if "api user" in cmd_str:
-                return 0, json.dumps({"login": "selamy-labs-bot", "type": "Bot"})
+                return 0, json.dumps({"login": "ci-bot", "type": "Bot"})
             if "pr view" in cmd_str:
                 return 0, json.dumps({"state": "OPEN", "headRefOid": self.c_sha})
             return 0, ""
 
-        ok, res = reconcile_and_merge_pr(self.worktree, "152", self.c_sha, runner=no_base_runner)
+        ok, res = reconcile_and_merge_pr(
+            self.worktree, "152", self.c_sha, merge_identity="ci-bot", runner=no_base_runner
+        )
         self.assertFalse(ok)
         self.assertEqual(res.get("reason_code"), "BASE_BRANCH_MISMATCH")
 
@@ -1064,7 +1107,7 @@ class TestProviders(unittest.TestCase):
         def ci_fail_runner(cmd: list[str], cwd: Any = None) -> tuple[int, str]:
             cmd_str = " ".join(cmd)
             if "api user" in cmd_str:
-                return 0, json.dumps({"login": "selamy-labs-bot", "type": "Bot"})
+                return 0, json.dumps({"login": "ci-bot", "type": "Bot"})
             if "pr checks" in cmd_str:
                 return 0, json.dumps([{"name": "CI", "state": "FAILURE", "bucket": "fail", "workflow": "CI"}])
             if "pr view" in cmd_str:
@@ -1079,7 +1122,9 @@ class TestProviders(unittest.TestCase):
                 )
             return 0, ""
 
-        ok, res = reconcile_and_merge_pr(self.worktree, "152", self.c_sha, runner=ci_fail_runner)
+        ok, res = reconcile_and_merge_pr(
+            self.worktree, "152", self.c_sha, merge_identity="ci-bot", runner=ci_fail_runner
+        )
         self.assertFalse(ok)
         self.assertEqual(res.get("reason_code"), "CI_CHECK_FAILED")
 
@@ -1087,7 +1132,7 @@ class TestProviders(unittest.TestCase):
         def ci_missing_runner(cmd: list[str], cwd: Any = None) -> tuple[int, str]:
             cmd_str = " ".join(cmd)
             if "api user" in cmd_str:
-                return 0, json.dumps({"login": "selamy-labs-bot", "type": "Bot"})
+                return 0, json.dumps({"login": "ci-bot", "type": "Bot"})
             if "pr checks" in cmd_str:
                 return 0, "[]"
             if "pr view" in cmd_str:
@@ -1102,28 +1147,30 @@ class TestProviders(unittest.TestCase):
                 )
             return 0, ""
 
-        ok, res = reconcile_and_merge_pr(self.worktree, "152", self.c_sha, runner=ci_missing_runner)
+        ok, res = reconcile_and_merge_pr(
+            self.worktree, "152", self.c_sha, merge_identity="ci-bot", runner=ci_missing_runner
+        )
         self.assertFalse(ok)
         self.assertEqual(res.get("reason_code"), "CI_CHECK_MISSING")
 
     def test_reconcile_and_merge_pr_ci_failed(self) -> None:
         merged_state = [False]
         runner = _make_merge_flow_runner(self.c_sha, merged_state, ci_pass=False)
-        ok, res = reconcile_and_merge_pr(self.worktree, "152", self.c_sha, runner=runner)
+        ok, res = reconcile_and_merge_pr(self.worktree, "152", self.c_sha, merge_identity="ci-bot", runner=runner)
         self.assertFalse(ok)
         self.assertEqual(res.get("reason_code"), "CI_CHECK_FAILED")
 
     def test_reconcile_and_merge_pr_merge_command_fails(self) -> None:
         merged_state = [False]
         runner = _make_merge_flow_runner(self.c_sha, merged_state, merge_fail=True)
-        ok5, res5 = reconcile_and_merge_pr(self.worktree, "152", self.c_sha, runner=runner)
+        ok5, res5 = reconcile_and_merge_pr(self.worktree, "152", self.c_sha, merge_identity="ci-bot", runner=runner)
         self.assertFalse(ok5)
         self.assertEqual(res5.get("reason_code"), "MERGE_FAILED")
 
     def test_reconcile_and_merge_pr_post_merge_verify_fails(self) -> None:
         merged_state = [False]
         runner = _make_merge_flow_runner(self.c_sha, merged_state, post_verify_fail=True)
-        ok6, res6 = reconcile_and_merge_pr(self.worktree, "152", self.c_sha, runner=runner)
+        ok6, res6 = reconcile_and_merge_pr(self.worktree, "152", self.c_sha, merge_identity="ci-bot", runner=runner)
         self.assertFalse(ok6)
         self.assertEqual(res6.get("reason_code"), "MERGE_NOT_COMPLETED")
 
@@ -1131,7 +1178,7 @@ class TestProviders(unittest.TestCase):
         merged_state = [False]
         runner = _make_merge_flow_runner(self.c_sha, merged_state)
         ok, res = reconcile_and_merge_pr(
-            self.worktree, "152", self.c_sha, runner=runner, repo="selamy-labs/agent-skills"
+            self.worktree, "152", self.c_sha, merge_identity="ci-bot", runner=runner, repo="selamy-labs/agent-skills"
         )
         self.assertTrue(ok)
         self.assertEqual(res.get("state"), "MERGED")

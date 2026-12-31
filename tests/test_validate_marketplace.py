@@ -9,6 +9,8 @@ import pytest
 import yaml
 
 from tools.validate_marketplace import (
+    CANONICAL_BUNDLE_CMD,
+    CANONICAL_VERIFY_BUNDLE_CMD,
     REQUIRED_RELEASE_SCANNERS,
     _check_plugin_entry,
     _validate_marketplace_json,
@@ -53,6 +55,7 @@ def _make_valid_verify_job() -> dict[str, Any]:
             },
             {"run": "python -m tests.test_coverage_threshold coverage.json"},
             {"run": scanner_runs},
+            {"run": CANONICAL_VERIFY_BUNDLE_CMD},
         ],
     }
 
@@ -68,6 +71,8 @@ def test_check_plugin_entry() -> None:
     assert any("must be a mapping" in e for e in _check_plugin_entry("invalid", 0))
     missing_name = {"source": "./", "version": "1.0.0"}
     assert any("missing required field 'name'" in e for e in _check_plugin_entry(missing_name, 0))
+    with_mcp = {"name": "test-plugin", "source": "./", "version": "1.0.0", "mcpServers": "./mcp.json"}
+    assert any("must not declare 'mcpServers'" in e for e in _check_plugin_entry(with_mcp, 0))
 
 
 def test_validate_marketplace_json(tmp_path: Path) -> None:
@@ -103,13 +108,228 @@ def test_validate_plugin_json(tmp_path: Path) -> None:
 
     not_dict = tmp_path / "list.json"
     not_dict.write_text("[]", encoding="utf-8")
-    assert any("must be a JSON object" in e for e in _validate_plugin_json(not_dict))
+    assert any("expected object" in e for e in _validate_plugin_json(not_dict))
 
     missing_fields = tmp_path / "incomplete.json"
     missing_fields.write_text('{"name": "plugin"}', encoding="utf-8")
     errs = _validate_plugin_json(missing_fields)
-    assert any("missing required top-level key 'version'" in e for e in errs)
-    assert any("missing required top-level key 'skills'" in e for e in errs)
+    assert any("missing required field '$schema'" in e for e in errs)
+
+
+def test_validate_marketplace_files_rejects_legacy_plugin_and_mcp(tmp_path: Path) -> None:
+    (tmp_path / ".claude-plugin").mkdir()
+    (tmp_path / ".claude-plugin" / "marketplace.json").write_text(
+        '{"name": "m", "owner": {"name": "o"}, "version": "1.0.0", '
+        '"plugins": [{"name": "p", "source": "./", "version": "1.0.0"}]}',
+        encoding="utf-8",
+    )
+    (tmp_path / "plugin.json").write_text(
+        '{"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", "name": "p", "version": "1.0.0"}',
+        encoding="utf-8",
+    )
+    assert validate_marketplace_files(tmp_path) == []
+
+    (tmp_path / ".claude-plugin" / "plugin.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "mcp-servers.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "apm.yml").write_text("name: wrong-name\nversion: 1.0.0\n", encoding="utf-8")
+    errs = validate_marketplace_files(tmp_path)
+    assert any("Disallowed legacy second plugin manifest" in e for e in errs)
+    assert any("Disallowed legacy MCP manifest" in e for e in errs)
+    assert any("apm.yml name 'wrong-name' must match root plugin.json name 'p'" in e for e in errs)
+
+    (tmp_path / ".claude-plugin" / "marketplace.json").write_text(
+        '{"name": "m", "owner": {"name": "o"}, "plugins": [{"name": "other", "source": "./", "version": "1.0.0"}]}',
+        encoding="utf-8",
+    )
+    errs2 = validate_marketplace_files(tmp_path)
+    assert any("marketplace.json plugins ['other'] must match root plugin.json name 'p'" in e for e in errs2)
+
+
+def test_validate_marketplace_accepts_deprecated_compat_alias_alongside_canonical(tmp_path: Path) -> None:
+    import json
+
+    (tmp_path / ".claude-plugin").mkdir()
+    (tmp_path / "plugin.json").write_text(
+        json.dumps(
+            {
+                "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+                "name": "selamy-agent-skills",
+                "version": "0.0.0-dev",
+                "description": "Canonical plugin.",
+                "author": {"name": "Selamy Labs"},
+                "license": "MIT",
+            }
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / ".claude-plugin" / "marketplace.json").write_text(
+        json.dumps(
+            {
+                "name": "selamy-labs",
+                "owner": {"name": "Selamy Labs"},
+                "version": "0.0.0-dev",
+                "plugins": [
+                    {
+                        "name": "selamy-agent-skills",
+                        "source": "./",
+                        "version": "0.0.0-dev",
+                        "description": "Canonical plugin.",
+                    },
+                    {
+                        "name": "selamy-skills",
+                        "source": "./",
+                        "version": "0.0.0-dev",
+                        "description": "Deprecated compatibility alias; remove in v1.0.0.",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    errors = validate_marketplace_files(tmp_path)
+
+    assert errors == []
+
+
+@pytest.mark.parametrize(
+    ("plugins", "expected_fragment"),
+    [
+        (
+            [
+                {
+                    "name": "selamy-agent-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Canonical plugin.",
+                },
+                {
+                    "name": "selamy-agent-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Canonical plugin.",
+                },
+            ],
+            "must not contain duplicate plugin names",
+        ),
+        (
+            [
+                {
+                    "name": "selamy-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Deprecated alias only.",
+                },
+            ],
+            "must match root plugin.json name 'selamy-agent-skills'",
+        ),
+        (
+            [
+                {
+                    "name": "selamy-agent-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Canonical plugin.",
+                },
+                {
+                    "name": "unexpected-alias",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Deprecated unknown alias.",
+                },
+            ],
+            "must match root plugin.json name 'selamy-agent-skills'",
+        ),
+        (
+            [
+                {
+                    "name": "selamy-agent-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Canonical plugin.",
+                },
+                {
+                    "name": "selamy-skills",
+                    "source": "./duplicate-skills",
+                    "version": "0.0.0-dev",
+                    "description": "Deprecated alias with separate copy.",
+                },
+            ],
+            "must share source './'",
+        ),
+        (
+            [
+                {
+                    "name": "selamy-agent-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Canonical plugin.",
+                },
+                {
+                    "name": "selamy-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Alias without removal notice.",
+                },
+            ],
+            "description must state deprecation",
+        ),
+        (
+            [
+                {
+                    "name": "selamy-agent-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Canonical plugin.",
+                },
+                {
+                    "name": "selamy-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Deprecated alias with MCP.",
+                    "mcpServers": "./mcp-servers.json",
+                },
+            ],
+            "must not declare 'mcpServers'",
+        ),
+    ],
+)
+def test_validate_marketplace_rejects_invalid_compat_alias_entries(
+    tmp_path: Path,
+    plugins: list[dict[str, Any]],
+    expected_fragment: str,
+) -> None:
+    import json
+
+    (tmp_path / ".claude-plugin").mkdir()
+    (tmp_path / "plugin.json").write_text(
+        json.dumps(
+            {
+                "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+                "name": "selamy-agent-skills",
+                "version": "0.0.0-dev",
+                "description": "Canonical plugin.",
+                "author": {"name": "Selamy Labs"},
+                "license": "MIT",
+            }
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / ".claude-plugin" / "marketplace.json").write_text(
+        json.dumps(
+            {
+                "name": "selamy-labs",
+                "owner": {"name": "Selamy Labs"},
+                "version": "0.0.0-dev",
+                "plugins": plugins,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    errors = validate_marketplace_files(tmp_path)
+
+    assert any(expected_fragment in err for err in errors)
 
 
 def test_validate_release_scanners_valid() -> None:
@@ -153,6 +373,51 @@ def test_validate_release_scanners_missing_one() -> None:
     job["steps"] = [s for s in job["steps"] if "privacy_scan.py" not in s.get("run", "")]
     errs = validate_release_scanners(job, "verify")
     assert any("missing required scanner: privacy_scan.py" in e for e in errs)
+
+
+@pytest.mark.parametrize(
+    ("mutated_run", "extra_fields", "expected_error"),
+    [
+        (None, {}, "missing required real bundle verification step"),
+        (
+            "python3 -B scripts/build_apm_bundle.py --output-dir /tmp/dist --version v0.0.1 --apm-bin /bin/true",
+            {},
+            "missing required real bundle verification step",
+        ),
+        (
+            "python3 -B scripts/build_apm_bundle.py --output-dir /tmp/apm-release-verify --version v0.0.1",
+            {},
+            "missing required real bundle verification step",
+        ),
+        (
+            'python3 -B scripts/build_apm_bundle.py --output-dir dist --version "v0.0.1"',
+            {},
+            "missing required real bundle verification step",
+        ),
+        (
+            CANONICAL_VERIFY_BUNDLE_CMD,
+            {"working-directory": "subdir"},
+            "no working-directory",
+        ),
+    ],
+)
+def test_validate_release_scanners_requires_real_bundle_verify_step(
+    mutated_run: str | None,
+    extra_fields: dict[str, Any],
+    expected_error: str,
+) -> None:
+    job = _make_valid_verify_job()
+    if mutated_run is None:
+        job["steps"] = [s for s in job["steps"] if "build_apm_bundle.py" not in s.get("run", "")]
+    else:
+        for step in job["steps"]:
+            if "build_apm_bundle.py" in step.get("run", ""):
+                step["run"] = mutated_run
+                step.update(extra_fields)
+
+    errs = validate_release_scanners(job, "verify")
+
+    assert any(expected_error in e for e in errs)
 
 
 def test_validate_release_scanners_banned_prefixes() -> None:
@@ -328,11 +593,18 @@ def _make_valid_release_job() -> dict[str, Any]:
                 "run": "python scripts/semantic_release.py --notes-file release-notes.md",
             },
             {
+                "name": "Build APM bundle",
+                "if": "steps.plan.outputs.release_needed == 'true'",
+                "run": CANONICAL_BUNDLE_CMD,
+            },
+            {
                 "name": "Create tag",
                 "if": "steps.plan.outputs.release_needed == 'true'",
                 "run": (
                     'git config user.name "github-actions[bot]"\n'
                     'git config user.email "41898282+github-actions[bot]@users.noreply.github.com"\n'
+                    "git add apm.yml plugin.json .claude-plugin/marketplace.json\n"
+                    'git commit -m "chore(release): stamp ${{ steps.plan.outputs.next_tag }}"\n'
                     'git tag -a "${{ steps.plan.outputs.next_tag }}" -F release-notes.md\n'
                     'git push origin "${{ steps.plan.outputs.next_tag }}"\n'
                 ),
@@ -341,7 +613,10 @@ def _make_valid_release_job() -> dict[str, Any]:
                 "name": "Create GitHub release",
                 "if": "steps.plan.outputs.release_needed == 'true'",
                 "env": {"GH_TOKEN": "${{ github.token }}"},
-                "run": 'gh release create "${{ steps.plan.outputs.next_tag }}" --notes-file release-notes.md',
+                "run": (
+                    'gh release create "${{ steps.plan.outputs.next_tag }}" '
+                    "dist/*.zip dist/*.sha256 --notes-file release-notes.md"
+                ),
             },
         ],
     }
@@ -382,8 +657,8 @@ def test_validate_release_publish_job_attributes() -> None:
     assert any("steps must be a list" in e for e in validate_release_publish_job(job6))
 
     job7 = _make_valid_release_job()
-    job7["steps"] = job7["steps"][:4]
-    assert any("must have exactly 5 canonical steps" in e for e in validate_release_publish_job(job7))
+    job7["steps"] = job7["steps"][:5]
+    assert any("must have exactly 6 canonical steps" in e for e in validate_release_publish_job(job7))
 
 
 def test_validate_release_step_0_and_1_errors() -> None:
@@ -451,8 +726,35 @@ def test_validate_release_step_2_3_4_errors() -> None:
         job["steps"][2] = bad_s2
         assert len(validate_release_publish_job(job)) > 0
 
-    # Step 3 errors
+    # Step 3 (Build APM bundle) errors
     for bad_s3 in (
+        "not a dict",
+        {"name": "Wrong"},
+        {"name": "Build APM bundle", "if": "true", "run": CANONICAL_BUNDLE_CMD},
+        {
+            "name": "Build APM bundle",
+            "if": "steps.plan.outputs.release_needed == 'true'",
+            "run": "echo evil",
+        },
+        {
+            "name": "Build APM bundle",
+            "if": "steps.plan.outputs.release_needed == 'true'",
+            "run": CANONICAL_BUNDLE_CMD,
+            "working-directory": "subdir",
+        },
+        {
+            "name": "Build APM bundle",
+            "if": "steps.plan.outputs.release_needed == 'true'",
+            "run": CANONICAL_BUNDLE_CMD,
+            "env": {"A": "B"},
+        },
+    ):
+        job = _make_valid_release_job()
+        job["steps"][3] = bad_s3
+        assert len(validate_release_publish_job(job)) > 0
+
+    # Step 4 (Create tag) errors
+    for bad_s4 in (
         "not a dict",
         {"name": "Wrong"},
         {"name": "Create tag", "if": "true", "run": "git tag -a v1"},
@@ -465,11 +767,11 @@ def test_validate_release_step_2_3_4_errors() -> None:
         },
     ):
         job = _make_valid_release_job()
-        job["steps"][3] = bad_s3
+        job["steps"][4] = bad_s4
         assert len(validate_release_publish_job(job)) > 0
 
-    # Step 4 errors
-    for bad_s4 in (
+    # Step 5 (Create GitHub release) errors
+    for bad_s5 in (
         "not a dict",
         {"name": "Wrong"},
         {"name": "Create GitHub release", "if": "true"},
@@ -482,12 +784,15 @@ def test_validate_release_step_2_3_4_errors() -> None:
         {
             "name": "Create GitHub release",
             "if": "steps.plan.outputs.release_needed == 'true'",
-            "run": 'gh release create "${{ steps.plan.outputs.next_tag }}" --notes-file release-notes.md',
+            "run": (
+                'gh release create "${{ steps.plan.outputs.next_tag }}" '
+                "dist/*.zip dist/*.sha256 --notes-file release-notes.md"
+            ),
             "env": {"GH_TOKEN": "stolen", "EXTRA": "1"},
         },
     ):
         job = _make_valid_release_job()
-        job["steps"][4] = bad_s4
+        job["steps"][5] = bad_s5
         assert len(validate_release_publish_job(job)) > 0
 
 
