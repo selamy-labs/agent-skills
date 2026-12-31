@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -19,6 +20,19 @@ RESERVED_TERMS = {
     "workflow",
     "skill",
 }
+STRAY_SCAN_SKIP_DIRS = frozenset(
+    {
+        ".git",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        "node_modules",
+        "dist",
+    }
+)
 
 
 def _clean_frontmatter_value(value: str) -> str:
@@ -148,9 +162,38 @@ def validate_skill(text: str, skill_path: Path, known_names: set[str]) -> list[s
     return errors
 
 
+def is_canonical_skill_relpath(rel_posix: str) -> bool:
+    """Return True iff rel_posix is a canonical skills/<name>/SKILL.md path."""
+    parts = rel_posix.split("/")
+    return len(parts) == 3 and parts[0] == "skills" and bool(parts[1]) and parts[2] == "SKILL.md"
+
+
+def _stray_in_dir(dirpath: Path, filenames: list[str], root: Path) -> list[str]:
+    stray: list[str] = []
+    for filename in sorted(filenames):
+        if filename.lower() != "skill.md":
+            continue
+        rel_posix = (dirpath / filename).relative_to(root).as_posix()
+        if not is_canonical_skill_relpath(rel_posix):
+            stray.append(rel_posix)
+    return stray
+
+
+def find_stray_skill_files(root: Path) -> list[str]:
+    """Return sorted relative POSIX paths of SKILL.md files (any case) outside skills/<name>/SKILL.md."""
+    stray: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in STRAY_SCAN_SKIP_DIRS)
+        stray.extend(_stray_in_dir(Path(dirpath), filenames, root))
+    return stray
+
+
 def validate_all_skills(root: Path) -> tuple[list[str], int]:
-    """Validate all skills under root/skills/. Returns (errors, count)."""
-    errors: list[str] = []
+    """Validate all skills under root/skills/ and reject stray SKILL.md files. Returns (errors, count)."""
+    errors: list[str] = [
+        f"{rel}: stray skill file outside skills/<name>/SKILL.md (rename fixtures so tools cannot discover them)"
+        for rel in find_stray_skill_files(root)
+    ]
     skills = sorted((root / "skills").glob("*/SKILL.md"))
     if not skills:
         errors.append("no skills found under skills/*/SKILL.md")

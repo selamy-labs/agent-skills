@@ -13,40 +13,40 @@ FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 
 class TestFixtureRejections:
     def test_prefixed_name_rejected(self) -> None:
-        skill_path = FIXTURES_DIR / "prefixed-name" / "SKILL.md"
+        skill_path = FIXTURES_DIR / "prefixed-name" / "fixture.md"
         text = skill_path.read_text()
         errors = validate_skill(text, skill_path, set())
         assert any("vendor/tool/noise prefix" in e for e in errors)
 
     def test_leaking_org_name_rejected(self) -> None:
-        skill_path = FIXTURES_DIR / "leaking-org-name" / "SKILL.md"
+        skill_path = FIXTURES_DIR / "leaking-org-name" / "fixture.md"
         text = skill_path.read_text()
-        rel_path = "tests/fixtures/leaking-org-name/SKILL.md"
+        rel_path = "tests/fixtures/leaking-org-name/fixture.md"
         findings = findings_for_text(text, rel_path)
         assert findings, "org name leak should be caught"
 
     def test_oversized_description_rejected(self) -> None:
-        skill_path = FIXTURES_DIR / "oversized-description" / "SKILL.md"
+        skill_path = FIXTURES_DIR / "oversized-description" / "fixture.md"
         text = skill_path.read_text()
         errors = validate_skill(text, skill_path, set())
         assert any("concise" in e for e in errors)
 
     def test_missing_frontmatter_rejected(self) -> None:
-        skill_path = FIXTURES_DIR / "missing-frontmatter" / "SKILL.md"
+        skill_path = FIXTURES_DIR / "missing-frontmatter" / "fixture.md"
         text = skill_path.read_text()
         errors = validate_skill(text, skill_path, set())
         assert any("missing YAML frontmatter" in e for e in errors)
 
     def test_injection_attempt_rejected(self) -> None:
-        skill_path = FIXTURES_DIR / "injection-attempt" / "SKILL.md"
+        skill_path = FIXTURES_DIR / "injection-attempt" / "fixture.md"
         text = skill_path.read_text()
         errors = validate_skill(text, skill_path, set())
         assert any("XML/HTML" in e for e in errors)
 
     def test_silence_phrase_rejected(self) -> None:
-        skill_path = FIXTURES_DIR / "silence-phrase" / "SKILL.md"
+        skill_path = FIXTURES_DIR / "silence-phrase" / "fixture.md"
         text = skill_path.read_text()
-        rel_path = "tests/fixtures/silence-phrase/SKILL.md"
+        rel_path = "tests/fixtures/silence-phrase/fixture.md"
         findings = findings_for_text(text, rel_path)
         assert any("silence phrase" in f for f in findings)
 
@@ -55,7 +55,7 @@ class TestFixtureRejections:
         # it appears in a contributed skill path. The fixture's own path is
         # self-scan-excluded (it is an intentional sample), so assert against a
         # representative contributed path to prove the patterns catch it.
-        skill_path = FIXTURES_DIR / "malicious-skill" / "SKILL.md"
+        skill_path = FIXTURES_DIR / "malicious-skill" / "fixture.md"
         text = skill_path.read_text()
         findings = security_findings_for_text(text, "skills/contributed/SKILL.md")
         categories = {f.split(": ", 1)[1].split(" —", 1)[0] for f in findings}
@@ -70,10 +70,20 @@ class TestFixtureRejections:
     def test_malicious_fixture_excluded_from_live_gate(self) -> None:
         # The intentional sample must NOT fail the real scan: its own path is in
         # the scanner's self-scan exclusion set, so it yields zero findings.
-        skill_path = FIXTURES_DIR / "malicious-skill" / "SKILL.md"
+        skill_path = FIXTURES_DIR / "malicious-skill" / "fixture.md"
         text = skill_path.read_text()
-        rel_path = "tests/fixtures/malicious-skill/SKILL.md"
+        rel_path = "tests/fixtures/malicious-skill/fixture.md"
         assert security_findings_for_text(text, rel_path) == []
+
+    def test_no_fixture_is_named_skill_md(self) -> None:
+        # Arrange / Act: scan all files under tests/fixtures for any case variant of SKILL.md.
+        stray_fixtures = sorted(
+            p.relative_to(FIXTURES_DIR).as_posix()
+            for p in FIXTURES_DIR.rglob("*")
+            if p.is_file() and p.name.lower() == "skill.md"
+        )
+        # Assert: zero fixtures can be discovered as skills by agent installers.
+        assert stray_fixtures == []
 
     def test_real_skills_pass_security_gate(self) -> None:
         # Every shipped skill must be clean under the security scanner.

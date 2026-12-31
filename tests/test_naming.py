@@ -2,12 +2,21 @@
 
 from __future__ import annotations
 
+import itertools
 from pathlib import Path
 
 import pytest
 import yaml
 
-from tools.naming import NAME_RE, SKILL_RE, parse_frontmatter, validate_all_skills, validate_skill
+from tools.naming import (
+    NAME_RE,
+    SKILL_RE,
+    find_stray_skill_files,
+    is_canonical_skill_relpath,
+    parse_frontmatter,
+    validate_all_skills,
+    validate_skill,
+)
 
 
 def _skill(text: str, dirname: str = "my-skill") -> tuple[str, Path]:
@@ -244,3 +253,76 @@ class TestValidateAllSkills:
         all_errs, count = validate_all_skills(tmp_path)
         assert count == 1
         assert any("missing YAML frontmatter" in e for e in all_errs)
+
+
+def _canonical_path_cases() -> list[tuple[str, bool]]:
+    roots = ("skills", "tests", "docs", "examples")
+    subdirs = ("alpha-skill", "nested/deep", "")
+    filenames = ("SKILL.md", "skill.md", "Skill.md", "fixture.md")
+    cases = [
+        (
+            f"{root}/{subdir}/{filename}" if subdir else f"{root}/{filename}",
+            root == "skills" and bool(subdir) and "/" not in subdir and filename == "SKILL.md",
+        )
+        for root, subdir, filename in itertools.product(roots, subdirs, filenames)
+    ]
+    cases.append(("SKILL.md", False))
+    return cases
+
+
+class TestStraySkillFiles:
+    @pytest.mark.parametrize(("rel_posix", "expected"), _canonical_path_cases())
+    def test_property_canonical_skill_relpath_classification(self, rel_posix: str, expected: bool) -> None:
+        # Arrange / Act
+        result = is_canonical_skill_relpath(rel_posix)
+        # Assert
+        assert result is expected
+
+    @pytest.mark.parametrize(
+        "stray_rel",
+        [
+            "tests/fixtures/bad-example/SKILL.md",
+            "tests/fixtures/bad-example/skill.md",
+            "docs/examples/Skill.md",
+            "SKILL.md",
+            "skills/SKILL.md",
+            "skills/good-skill/nested/SKILL.md",
+            "skills/wrong-case/skill.md",
+        ],
+    )
+    def test_validate_all_skills_rejects_stray_skill_file(self, tmp_path: Path, stray_rel: str) -> None:
+        # Arrange
+        valid_dir = tmp_path / "skills" / "good-skill"
+        valid_dir.mkdir(parents=True)
+        (valid_dir / "SKILL.md").write_text(
+            "---\nname: good-skill\ndescription: Valid test skill.\n---\nBody.\n",
+            encoding="utf-8",
+        )
+        stray_file = tmp_path / stray_rel
+        stray_file.parent.mkdir(parents=True, exist_ok=True)
+        stray_file.write_text("---\nname: bad\ndescription: Bad example.\n---\nBody.\n", encoding="utf-8")
+
+        # Act
+        errors, _count = validate_all_skills(tmp_path)
+
+        # Assert
+        assert any(stray_rel in err and "stray skill file" in err for err in errors)
+
+    def test_find_stray_skill_files_ignores_non_skill_fixtures_and_skipped_dirs(self, tmp_path: Path) -> None:
+        # Arrange
+        for rel in (
+            "skills/good-skill/SKILL.md",
+            "tests/fixtures/bad-example/fixture.md",
+            ".git/hooks/SKILL.md",
+            ".venv/lib/SKILL.md",
+            "node_modules/pkg/SKILL.md",
+        ):
+            target = tmp_path / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("content\n", encoding="utf-8")
+
+        # Act
+        stray = find_stray_skill_files(tmp_path)
+
+        # Assert
+        assert stray == []
