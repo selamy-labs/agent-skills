@@ -73,7 +73,7 @@ jobs:
           python3 -B scripts/test_pr_workflow_cancellation.py
           python3 -B scripts/test_semantic_release.py
       - name: Verify real APM bundle build
-        run: python3 -B scripts/build_apm_bundle.py --output-dir /tmp/apm-release-verify --version v0.0.1
+        run: python scripts/build_apm_bundle.py --output-dir dist --version "v0.0.1" --stamp-manifests
       - name: Enforce Release Gate
         env:
           GH_TOKEN: ${{ github.token }}

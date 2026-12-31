@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import shlex
 import stat
 import tarfile
 import textwrap
@@ -13,12 +14,16 @@ import zipfile
 from pathlib import Path
 
 import pytest
+import yaml
 
 from scripts import build_apm_bundle
 from tools.agent_plugin_schema import (
     scan_bundle_archive_privacy,
     validate_agent_plugin_bundle,
 )
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+RELEASE_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "release.yaml"
 
 VALID_PLUGIN = {
     "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
@@ -202,6 +207,100 @@ def test_cli_build_emits_four_artifacts_and_stamps_manifests(
     assert (out_dir / "demo-skills-0.83.0.contents-list.sha256").is_file()
     assert json.loads((repo_root / "plugin.json").read_text(encoding="utf-8"))["version"] == "0.83.0"
     assert validate_agent_plugin_bundle(bundle, expected_version="0.83.0") == []
+
+
+def test_release_and_verify_workflows_share_one_canonical_bundle_command() -> None:
+    doc = yaml.safe_load(RELEASE_WORKFLOW_PATH.read_text(encoding="utf-8"))
+    release_step = doc["jobs"]["release"]["steps"][3]
+    verify_steps = [
+        step
+        for step in doc["jobs"]["verify"]["steps"]
+        if isinstance(step, dict) and "scripts/build_apm_bundle.py" in str(step.get("run", ""))
+    ]
+
+    assert len(verify_steps) == 1
+    release_cmd = str(release_step["run"]).strip()
+    verify_cmd = str(verify_steps[0]["run"]).strip()
+    assert release_cmd == build_apm_bundle.canonical_bundle_command()
+    assert verify_cmd == build_apm_bundle.canonical_bundle_command(build_apm_bundle.VERIFY_BUNDLE_VERSION)
+    assert (
+        release_cmd.replace(build_apm_bundle.RELEASE_TAG_EXPRESSION, build_apm_bundle.VERIFY_BUNDLE_VERSION)
+        == verify_cmd
+    )
+    assert "working-directory" not in release_step
+    assert "working-directory" not in verify_steps[0]
+
+
+def test_workflow_release_command_runs_from_repo_root_with_relative_dist(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_root = tmp_path / "repo"
+    _seed_bundle_repo(repo_root)
+    source_tar = tmp_path / "apm.tar.gz"
+    expected_sha = _make_fake_apm_tarball(source_tar)
+    doc = yaml.safe_load(RELEASE_WORKFLOW_PATH.read_text(encoding="utf-8"))
+    workflow_cmd = str(doc["jobs"]["release"]["steps"][3]["run"]).strip()
+    rendered_cmd = workflow_cmd.replace(build_apm_bundle.RELEASE_TAG_EXPRESSION, "v0.83.0")
+    tokens = shlex.split(rendered_cmd)
+    assert tokens[:2] == ["python", "scripts/build_apm_bundle.py"]
+
+    monkeypatch.chdir(repo_root)
+    monkeypatch.setattr(build_apm_bundle, "ROOT", repo_root)
+    monkeypatch.setattr(build_apm_bundle, "APM_SHA256", expected_sha)
+    monkeypatch.setattr(
+        build_apm_bundle.urllib.request,
+        "urlretrieve",
+        lambda _url, target: (Path(target).write_bytes(source_tar.read_bytes()), None),
+    )
+
+    rc = build_apm_bundle.main(tokens[2:])
+
+    assert rc == 0
+    dist_dir = repo_root / "dist"
+    bundle = dist_dir / "demo-skills-0.83.0.zip"
+    assert bundle.is_file()
+    assert (dist_dir / "demo-skills-0.83.0.zip.sha256").is_file()
+    assert (dist_dir / "demo-skills-0.83.0.contents.sha256").is_file()
+    assert (dist_dir / "demo-skills-0.83.0.contents-list.sha256").is_file()
+    assert json.loads((repo_root / "plugin.json").read_text(encoding="utf-8"))["version"] == "0.83.0"
+    assert "version: 0.83.0" in (repo_root / "apm.yml").read_text(encoding="utf-8")
+    assert (
+        json.loads((repo_root / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))["version"]
+        == "0.83.0"
+    )
+    assert validate_agent_plugin_bundle(bundle, expected_version="0.83.0") == []
+
+
+@pytest.mark.parametrize("relative_out", ["dist", "./dist", "nested/dist"])
+def test_property_relative_output_dir_matches_absolute_bundle_contents(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    relative_out: str,
+) -> None:
+    """Invariant: any relative --output-dir resolves against caller cwd and matches absolute-path content hashes."""
+    repo_root = tmp_path / "repo"
+    _seed_bundle_repo(repo_root)
+    source_tar = tmp_path / "apm.tar.gz"
+    expected_sha = _make_fake_apm_tarball(source_tar)
+    abs_out = tmp_path / "abs-dist"
+    monkeypatch.chdir(repo_root)
+    monkeypatch.setattr(build_apm_bundle, "ROOT", repo_root)
+    monkeypatch.setattr(build_apm_bundle, "APM_SHA256", expected_sha)
+    monkeypatch.setattr(
+        build_apm_bundle.urllib.request,
+        "urlretrieve",
+        lambda _url, target: (Path(target).write_bytes(source_tar.read_bytes()), None),
+    )
+
+    rc_rel = build_apm_bundle.main(["--output-dir", relative_out, "--version", "v0.83.0"])
+    rc_abs = build_apm_bundle.main(["--output-dir", str(abs_out), "--version", "v0.83.0"])
+
+    assert rc_rel == 0
+    assert rc_abs == 0
+    rel_contents = (repo_root / relative_out / "demo-skills-0.83.0.contents.sha256").read_text(encoding="utf-8")
+    abs_contents = (abs_out / "demo-skills-0.83.0.contents.sha256").read_text(encoding="utf-8")
+    assert rel_contents == abs_contents
 
 
 @pytest.mark.parametrize(

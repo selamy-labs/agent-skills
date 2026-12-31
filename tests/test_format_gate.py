@@ -28,6 +28,7 @@ from typing import Any
 import pytest
 import yaml
 
+from tools.validate_marketplace import CANONICAL_BUNDLE_CMD, CANONICAL_VERIFY_BUNDLE_CMD
 from tools.validate_skills import (
     ALLOWED_JOB_LEVEL_KEYS,
     ALLOWED_USES_ACTIONS,
@@ -1133,6 +1134,14 @@ def _validate_verify_job(verify: dict[str, Any]) -> None:
     _validate_verify_pip_step(steps)
     _find_and_validate_suite_step(steps)
 
+    bundle_steps = [
+        s for s in steps if isinstance(s, dict) and str(s.get("run", "")).strip() == CANONICAL_VERIFY_BUNDLE_CMD
+    ]
+    assert len(bundle_steps) == 1, "'verify' job must run canonical build_apm_bundle.py command"
+    assert "working-directory" not in bundle_steps[0] and "working_directory" not in bundle_steps[0], (
+        "'verify' job bundle step must run from repository root"
+    )
+
     gate_steps = [s for s in steps if isinstance(s, dict) and "tools/release_gate.py" in s.get("run", "")]
     assert gate_steps, "'verify' job must contain a step running tools/release_gate.py"
     _validate_release_gate_step(gate_steps[0])
@@ -1176,14 +1185,15 @@ def _validate_release_publish_step_2(s2: Any) -> None:
 
 
 def _validate_release_publish_step_3_bundle(s3: Any) -> None:
-    expected_cmd = (
-        'python scripts/build_apm_bundle.py --output-dir dist --version "${{ steps.plan.outputs.next_tag }}"'
-        " --stamp-manifests"
-    )
     assert isinstance(s3, dict), "release job step 3 must be mapping"
     assert s3.get("name") == "Build APM bundle", "release job step 3 must be Build APM bundle"
     assert s3.get("if") == "steps.plan.outputs.release_needed == 'true'", "release job step 3 must check release_needed"
-    assert str(s3.get("run", "")).strip() == expected_cmd, "release job step 3 must run canonical build_apm_bundle.py"
+    assert str(s3.get("run", "")).strip() == CANONICAL_BUNDLE_CMD, (
+        "release job step 3 must run canonical build_apm_bundle.py"
+    )
+    assert "working-directory" not in s3 and "working_directory" not in s3, (
+        "release job step 3 must run from repository root"
+    )
     assert "env" not in s3, "release job step 3 must not declare env"
 
 

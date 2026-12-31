@@ -34,6 +34,17 @@ SCHEMA_DIR = ROOT / "tools" / "schemas" / "agent-plugins-1.0.0"
 PLUGIN_SCHEMA_PATH = SCHEMA_DIR / "plugin.schema.json"
 MCP_SCHEMA_PATH = SCHEMA_DIR / "mcp.schema.json"
 PRIVATE_TERMS_ENV = "APM_PRIVATE_TERMS_FILE"
+RELEASE_TAG_EXPRESSION = "${{ steps.plan.outputs.next_tag }}"
+VERIFY_BUNDLE_VERSION = "v0.0.1"
+RELEASE_BUNDLE_CMD_TEMPLATE = (
+    'python scripts/build_apm_bundle.py --output-dir dist --version "{version}" --stamp-manifests'
+)
+
+
+def canonical_bundle_command(version: str = RELEASE_TAG_EXPRESSION) -> str:
+    """Return the single canonical release bundle command line for a version or tag expression."""
+    return RELEASE_BUNDLE_CMD_TEMPLATE.format(version=version)
+
 
 _APM_VERSION_LINE_RE = re.compile(r"^(version:\s*).+$", re.MULTILINE)
 _SEMVER_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?\Z")
@@ -593,28 +604,30 @@ def _apply_optional_stamp(repo_root: Path, normalized_version: str | None, stamp
 
 
 def _run_apm_pack(repo_root: Path, output_dir: Path, apm_bin: Path | None, normalized_version: str | None) -> Path:
+    resolved_repo_root = repo_root.resolve()
+    resolved_output_dir = output_dir.resolve()
     with tempfile.TemporaryDirectory(prefix="apm-release-build-") as tmp_str:
         tmp = Path(tmp_str)
         fake_home = tmp / "home"
         fake_home.mkdir()
-        binary = apm_bin if apm_bin is not None else _install_pinned_apm(tmp / "apm")
+        binary = apm_bin.resolve() if apm_bin is not None else _install_pinned_apm(tmp / "apm")
         pack_dir = (
-            _stage_source_with_version(repo_root, tmp / "stage", normalized_version)
+            _stage_source_with_version(resolved_repo_root, tmp / "stage", normalized_version)
             if normalized_version is not None
-            else repo_root
+            else resolved_repo_root
         )
         env = os.environ.copy()
         env["HOME"] = str(fake_home)
         env["APM_HOME"] = str(fake_home / ".apm")
         subprocess.run(
-            [str(binary), "pack", "--format", "agent-plugin", "--archive", "-o", str(output_dir)],
+            [str(binary), "pack", "--format", "agent-plugin", "--archive", "-o", str(resolved_output_dir)],
             cwd=pack_dir,
             env=env,
             check=True,
         )
-    archives = sorted(output_dir.glob("*.zip"))
+    archives = sorted(resolved_output_dir.glob("*.zip"))
     if len(archives) != 1:
-        raise RuntimeError(f"Expected exactly 1 bundle archive in {output_dir}, found {len(archives)}")
+        raise RuntimeError(f"Expected exactly 1 bundle archive in {resolved_output_dir}, found {len(archives)}")
     return archives[0]
 
 
@@ -644,6 +657,8 @@ def build_bundle(
     private_terms_file: Path | None = None,
 ) -> tuple[Path, Path, Path, Path]:
     normalized_version = _normalize_release_version(version) if version is not None else None
+    repo_root = repo_root.resolve()
+    output_dir = output_dir.resolve()
     _apply_optional_stamp(repo_root, normalized_version, stamp_manifests)
     _prepare_output_dir(output_dir)
 

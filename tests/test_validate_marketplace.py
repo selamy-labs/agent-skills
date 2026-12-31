@@ -9,6 +9,8 @@ import pytest
 import yaml
 
 from tools.validate_marketplace import (
+    CANONICAL_BUNDLE_CMD,
+    CANONICAL_VERIFY_BUNDLE_CMD,
     REQUIRED_RELEASE_SCANNERS,
     _check_plugin_entry,
     _validate_marketplace_json,
@@ -53,7 +55,7 @@ def _make_valid_verify_job() -> dict[str, Any]:
             },
             {"run": "python -m tests.test_coverage_threshold coverage.json"},
             {"run": scanner_runs},
-            {"run": "python3 -B scripts/build_apm_bundle.py --output-dir /tmp/apm-release-verify --version v0.0.1"},
+            {"run": CANONICAL_VERIFY_BUNDLE_CMD},
         ],
     }
 
@@ -373,20 +375,49 @@ def test_validate_release_scanners_missing_one() -> None:
     assert any("missing required scanner: privacy_scan.py" in e for e in errs)
 
 
-def test_validate_release_scanners_requires_real_bundle_verify_step() -> None:
+@pytest.mark.parametrize(
+    ("mutated_run", "extra_fields", "expected_error"),
+    [
+        (None, {}, "missing required real bundle verification step"),
+        (
+            "python3 -B scripts/build_apm_bundle.py --output-dir /tmp/dist --version v0.0.1 --apm-bin /bin/true",
+            {},
+            "missing required real bundle verification step",
+        ),
+        (
+            "python3 -B scripts/build_apm_bundle.py --output-dir /tmp/apm-release-verify --version v0.0.1",
+            {},
+            "missing required real bundle verification step",
+        ),
+        (
+            'python scripts/build_apm_bundle.py --output-dir dist --version "v0.0.1"',
+            {},
+            "missing required real bundle verification step",
+        ),
+        (
+            CANONICAL_VERIFY_BUNDLE_CMD,
+            {"working-directory": "subdir"},
+            "no working-directory",
+        ),
+    ],
+)
+def test_validate_release_scanners_requires_real_bundle_verify_step(
+    mutated_run: str | None,
+    extra_fields: dict[str, Any],
+    expected_error: str,
+) -> None:
     job = _make_valid_verify_job()
-    job["steps"] = [s for s in job["steps"] if "build_apm_bundle.py" not in s.get("run", "")]
-    errs = validate_release_scanners(job, "verify")
-    assert any("missing required real bundle verification step" in e for e in errs)
+    if mutated_run is None:
+        job["steps"] = [s for s in job["steps"] if "build_apm_bundle.py" not in s.get("run", "")]
+    else:
+        for step in job["steps"]:
+            if "build_apm_bundle.py" in step.get("run", ""):
+                step["run"] = mutated_run
+                step.update(extra_fields)
 
-    job_bypass = _make_valid_verify_job()
-    for step in job_bypass["steps"]:
-        if "build_apm_bundle.py" in step.get("run", ""):
-            step["run"] = (
-                "python3 -B scripts/build_apm_bundle.py --output-dir /tmp/dist --version v0.0.1 --apm-bin /bin/true"
-            )
-    errs_bypass = validate_release_scanners(job_bypass, "verify")
-    assert any("missing required real bundle verification step" in e for e in errs_bypass)
+    errs = validate_release_scanners(job, "verify")
+
+    assert any(expected_error in e for e in errs)
 
 
 def test_validate_release_scanners_banned_prefixes() -> None:
@@ -564,10 +595,7 @@ def _make_valid_release_job() -> dict[str, Any]:
             {
                 "name": "Build APM bundle",
                 "if": "steps.plan.outputs.release_needed == 'true'",
-                "run": (
-                    "python scripts/build_apm_bundle.py --output-dir dist "
-                    '--version "${{ steps.plan.outputs.next_tag }}" --stamp-manifests'
-                ),
+                "run": CANONICAL_BUNDLE_CMD,
             },
             {
                 "name": "Create tag",
@@ -699,14 +727,10 @@ def test_validate_release_step_2_3_4_errors() -> None:
         assert len(validate_release_publish_job(job)) > 0
 
     # Step 3 (Build APM bundle) errors
-    bundle_cmd = (
-        'python scripts/build_apm_bundle.py --output-dir dist --version "${{ steps.plan.outputs.next_tag }}"'
-        " --stamp-manifests"
-    )
     for bad_s3 in (
         "not a dict",
         {"name": "Wrong"},
-        {"name": "Build APM bundle", "if": "true", "run": bundle_cmd},
+        {"name": "Build APM bundle", "if": "true", "run": CANONICAL_BUNDLE_CMD},
         {
             "name": "Build APM bundle",
             "if": "steps.plan.outputs.release_needed == 'true'",
@@ -715,7 +739,13 @@ def test_validate_release_step_2_3_4_errors() -> None:
         {
             "name": "Build APM bundle",
             "if": "steps.plan.outputs.release_needed == 'true'",
-            "run": bundle_cmd,
+            "run": CANONICAL_BUNDLE_CMD,
+            "working-directory": "subdir",
+        },
+        {
+            "name": "Build APM bundle",
+            "if": "steps.plan.outputs.release_needed == 'true'",
+            "run": CANONICAL_BUNDLE_CMD,
             "env": {"A": "B"},
         },
     ):

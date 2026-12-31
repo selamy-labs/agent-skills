@@ -13,7 +13,12 @@ from typing import Any, cast
 import yaml
 
 try:
-    from tools.agent_plugin_schema import validate_plugin_manifest_file
+    from tools.agent_plugin_schema import (
+        RELEASE_TAG_EXPRESSION,
+        VERIFY_BUNDLE_VERSION,
+        canonical_bundle_command,
+        validate_plugin_manifest_file,
+    )
     from tools.generated_copies import validate_generated_copies
     from tools.validate_skills import (
         ALLOWED_JOB_LEVEL_KEYS,
@@ -34,7 +39,12 @@ except ModuleNotFoundError:
     _root = Path(__file__).resolve().parents[1]
     if str(_root) not in sys.path:
         sys.path.insert(0, str(_root))
-    from tools.agent_plugin_schema import validate_plugin_manifest_file
+    from tools.agent_plugin_schema import (
+        RELEASE_TAG_EXPRESSION,
+        VERIFY_BUNDLE_VERSION,
+        canonical_bundle_command,
+        validate_plugin_manifest_file,
+    )
     from tools.generated_copies import validate_generated_copies
     from tools.validate_skills import (
         ALLOWED_JOB_LEVEL_KEYS,
@@ -55,8 +65,10 @@ except ModuleNotFoundError:
 __all__ = [
     "ALLOWED_JOB_LEVEL_KEYS",
     "ALLOWED_USES_ACTIONS",
+    "CANONICAL_BUNDLE_CMD",
     "CANONICAL_QUALITY_RUN_ARGVS",
     "CANONICAL_TESTS_RUN_ARGVS",
+    "CANONICAL_VERIFY_BUNDLE_CMD",
     "validate_job_level_keys",
     "validate_marketplace_files",
     "validate_quality_workflow",
@@ -232,22 +244,25 @@ def validate_marketplace_files(repo_root: Path | None = None) -> list[str]:
     return errors
 
 
-def _is_real_bundle_verify_tokens(tokens: list[str]) -> bool:
-    if len(tokens) < 2 or tokens[0] not in ("python", "python3"):
-        return False
-    idx = 2 if len(tokens) > 2 and tokens[1] == "-B" else 1
-    if idx >= len(tokens) or tokens[idx] != "scripts/build_apm_bundle.py":
-        return False
-    rest = tokens[idx + 1 :]
-    if "--apm-bin" in rest or "--scan-bundle" in rest:
-        return False
-    return "--output-dir" in rest and "--version" in rest
+def _has_working_directory(step: dict[str, Any]) -> bool:
+    return "working-directory" in step or "working_directory" in step
 
 
-def _record_scanner_line(line: str, found_scanners: set[str], errors: list[str]) -> None:
+def _record_scanner_line(
+    line: str,
+    step: dict[str, Any],
+    found_scanners: set[str],
+    errors: list[str],
+) -> None:
     line_errs = check_banned_prefixes_and_operators(line)
     if line_errs:
         errors.extend(line_errs)
+        return
+    if line == CANONICAL_VERIFY_BUNDLE_CMD:
+        if _has_working_directory(step):
+            errors.append("bundle verification step in 'verify' must run from repository root (no working-directory)")
+            return
+        found_scanners.add("build_apm_bundle.py")
         return
     try:
         tokens = shlex.split(line, comments=True)
@@ -257,15 +272,13 @@ def _record_scanner_line(line: str, found_scanners: set[str], errors: list[str])
     scanner = CANONICAL_RELEASE_SCANNER_COMMANDS.get(tuple(tokens))
     if scanner:
         found_scanners.add(scanner)
-    elif _is_real_bundle_verify_tokens(tokens):
-        found_scanners.add("build_apm_bundle.py")
 
 
-def _scan_step_for_scanners(run_cmd: str, found_scanners: set[str], errors: list[str]) -> None:
+def _scan_step_for_scanners(step: dict[str, Any], run_cmd: str, found_scanners: set[str], errors: list[str]) -> None:
     for raw_line in run_cmd.splitlines():
         line = raw_line.strip()
         if line and not line.startswith("#"):
-            _record_scanner_line(line, found_scanners, errors)
+            _record_scanner_line(line, step, found_scanners, errors)
 
 
 def _check_scanner_step_guards(step: dict[str, Any], job_name: str, errors: list[str]) -> None:
@@ -293,7 +306,7 @@ def validate_release_scanners(job: dict[str, Any], job_name: str) -> list[str]:
         if not run_cmd:
             continue
         _check_scanner_step_guards(step, job_name, errors)
-        _scan_step_for_scanners(run_cmd, found_scanners, errors)
+        _scan_step_for_scanners(step, run_cmd, found_scanners, errors)
 
     for scanner in REQUIRED_RELEASE_SCANNERS:
         if scanner not in found_scanners:
@@ -326,10 +339,8 @@ CANONICAL_SETUP_PYTHON_WITH: dict[str, Any] = {
     "python-version": "3.12",
 }
 CANONICAL_PLAN_CMD: str = "python scripts/semantic_release.py --notes-file release-notes.md"
-CANONICAL_BUNDLE_CMD: str = (
-    'python scripts/build_apm_bundle.py --output-dir dist --version "${{ steps.plan.outputs.next_tag }}"'
-    " --stamp-manifests"
-)
+CANONICAL_BUNDLE_CMD: str = canonical_bundle_command(RELEASE_TAG_EXPRESSION)
+CANONICAL_VERIFY_BUNDLE_CMD: str = canonical_bundle_command(VERIFY_BUNDLE_VERSION)
 CANONICAL_TAG_CMD_LINES: tuple[str, ...] = (
     'git config user.name "github-actions[bot]"',
     'git config user.email "41898282+github-actions[bot]@users.noreply.github.com"',
@@ -388,6 +399,8 @@ def _check_release_step_3_bundle(s3: Any, errors: list[str]) -> None:
         errors.append("job 'release' step 3 must check release_needed")
     if str(s3.get("run", "")).strip() != CANONICAL_BUNDLE_CMD:
         errors.append("job 'release' step 3 must run canonical build_apm_bundle.py command")
+    if _has_working_directory(s3):
+        errors.append("job 'release' step 3 must run from repository root (no working-directory)")
     if "env" in s3:
         errors.append("job 'release' step 3 must not declare env")
 
