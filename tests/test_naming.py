@@ -284,6 +284,8 @@ class TestStraySkillFiles:
             "tests/fixtures/bad-example/SKILL.md",
             "tests/fixtures/bad-example/skill.md",
             "docs/examples/Skill.md",
+            "tests/fixtures/dist/bad-example/SKILL.md",
+            "node_modules/pkg/SKILL.md",
             "SKILL.md",
             "skills/SKILL.md",
             "skills/good-skill/nested/SKILL.md",
@@ -315,7 +317,6 @@ class TestStraySkillFiles:
             "tests/fixtures/bad-example/fixture.md",
             ".git/hooks/SKILL.md",
             ".venv/lib/SKILL.md",
-            "node_modules/pkg/SKILL.md",
         ):
             target = tmp_path / rel
             target.parent.mkdir(parents=True, exist_ok=True)

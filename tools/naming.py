@@ -20,19 +20,8 @@ RESERVED_TERMS = {
     "workflow",
     "skill",
 }
-STRAY_SCAN_SKIP_DIRS = frozenset(
-    {
-        ".git",
-        ".venv",
-        "venv",
-        "__pycache__",
-        ".pytest_cache",
-        ".mypy_cache",
-        ".ruff_cache",
-        "node_modules",
-        "dist",
-    }
-)
+# Only directories git never publishes; a skipped tracked directory would hide a discoverable example.
+STRAY_SCAN_SKIP_DIRS = frozenset({".git", ".venv", "__pycache__", ".pytest_cache"})
 
 
 def _clean_frontmatter_value(value: str) -> str:
