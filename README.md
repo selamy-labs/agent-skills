@@ -264,16 +264,16 @@ GitHub release attaches a deterministic Agent Plugins 1.0.0 `.zip` bundle
 built with pinned Microsoft APM (`v1.0.2`) plus archive and content-list
 SHA-256 checksums.
 
-- **Claude Code:** `/plugin install selamy-agent-skills --marketplace selamy-labs/agent-skills`
-- **Codex CLI:** `codex plugin marketplace add <source>` then `codex plugin add selamy-agent-skills@selamy-labs`
-- **Antigravity:** `agy plugin install ./selamy-agent-skills-<version>`
-- **Gemini CLI:** `gemini skills install ./selamy-agent-skills-<version>/skills --scope user`
+- **Claude Code:** `/plugin install selamy-agent-skills --marketplace selamy-labs/agent-skills#v0.83.1`
+- **Codex CLI:** `codex plugin marketplace add selamy-labs/agent-skills --ref v0.83.1` then `codex plugin add selamy-agent-skills@selamy-labs`
+- **Antigravity:** `agy plugin install ./selamy-agent-skills-0.83.1`
+- **Gemini CLI:** `gemini skills install ./selamy-agent-skills-0.83.1/skills --scope user`
 
-Pin workloads to a release tag (`vX.Y.Z`) rather than a moving branch. The
-marketplace index temporarily keeps a deprecated skills-only compatibility
-alias (`selamy-skills@selamy-labs`) sharing the same `skills/` root for
-existing Claude Code consumers; it is scheduled for removal in `v1.0.0` (no
-earlier than `2027-03-31`). See `docs/INSTALL.md` for checksum verification,
+Pin workloads to a release tag (`v0.83.1`, or another `vX.Y.Z` tag) rather than a
+moving branch. The marketplace index temporarily keeps a deprecated skills-only
+compatibility alias (`selamy-skills@selamy-labs`) sharing the same `skills/`
+root for existing Claude Code consumers; it is scheduled for removal in `v1.0.0`
+(no earlier than `2027-03-31`). See `docs/INSTALL.md` for checksum verification,
 migration notes, and pinned configuration.
 
 ## Install with the skills CLI (any agent)
@@ -282,14 +282,15 @@ For cross-agent or ad-hoc installs, the [`skills`](https://github.com/vercel-lab
 CLI installs straight from this monorepo, no per-skill repo needed:
 
 ```bash
-npx skills add selamy-labs/agent-skills            # add all skills
-npx skills add selamy-labs/agent-skills --list     # enumerate available skills
-npx skills add selamy-labs/agent-skills --skill <name>   # add a single skill
+npx skills add selamy-labs/agent-skills#v0.83.1            # add all skills
+npx skills add selamy-labs/agent-skills#v0.83.1 --list     # enumerate available skills
+npx skills add selamy-labs/agent-skills#v0.83.1 --skill <name>   # add a single skill
 ```
 
 It works across agents that read `SKILL.md` (Claude Code, Codex, and others).
-Pin to a tag or commit (`selamy-labs/agent-skills@<tag-or-sha>`) for reproducible
-installs. The marketplace plugin above is the reproducible, pinned channel for
+Every command above pins release tag `v0.83.1` (`selamy-labs/agent-skills#v0.83.1`)
+for reproducible installs; replace `v0.83.1` with another release tag when
+upgrading. The marketplace plugin above is the reproducible, pinned channel for
 the fleet; this CLI is the one-command path for everyone else. Same monorepo,
 two channels.
 
