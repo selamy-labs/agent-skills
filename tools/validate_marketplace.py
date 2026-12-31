@@ -150,6 +150,51 @@ def _load_optional_yaml_dict(path: Path) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
+# Temporary compatibility alias kept alongside the canonical plugin ID so
+# existing Claude Code consumers following the default branch keep loading
+# skills unchanged until they pin a release tag or migrate to
+# selamy-agent-skills. Scheduled for removal in v1.0.0 (no earlier than
+# 2027-03-31).
+LEGACY_COMPAT_PLUGIN_ALIASES: frozenset[str] = frozenset({"selamy-skills"})
+
+
+def _validate_compat_alias_entry(entry: dict[str, Any], idx: int) -> list[str]:
+    errors: list[str] = []
+    name = entry.get("name")
+    if entry.get("source") != "./":
+        errors.append(
+            f"marketplace.json compatibility alias {name!r} (plugins[{idx}]) must share source './' "
+            "(no duplicate skills tree)"
+        )
+    desc = entry.get("description")
+    if not isinstance(desc, str) or "deprecated" not in desc.lower():
+        errors.append(
+            f"marketplace.json compatibility alias {name!r} (plugins[{idx}]) description must state deprecation "
+            "and removal criteria"
+        )
+    return errors
+
+
+def _collect_compat_alias_errors(entries: list[dict[str, Any]], plugin_name: str) -> list[str]:
+    errors: list[str] = []
+    for idx, entry in enumerate(entries):
+        name = entry.get("name")
+        if name != plugin_name and name in LEGACY_COMPAT_PLUGIN_ALIASES:
+            errors.extend(_validate_compat_alias_entry(entry, idx))
+    return errors
+
+
+def _check_marketplace_plugin_names(plugins: list[Any], plugin_name: str) -> list[str]:
+    entries = [p for p in plugins if isinstance(p, dict)]
+    mp_names = [p.get("name") for p in entries]
+    if len(mp_names) != len(set(mp_names)):
+        return [f"marketplace.json plugins {mp_names!r} must not contain duplicate plugin names"]
+    allowed = LEGACY_COMPAT_PLUGIN_ALIASES | {plugin_name}
+    if plugin_name not in mp_names or not set(mp_names).issubset(allowed):
+        return [f"marketplace.json plugins {mp_names!r} must match root plugin.json name {plugin_name!r}"]
+    return _collect_compat_alias_errors(entries, plugin_name)
+
+
 def _check_manifest_name_alignment(root: Path) -> list[str]:
     mp_data = _load_optional_json_dict(root / ".claude-plugin" / "marketplace.json")
     plugin_data = _load_optional_json_dict(root / "plugin.json")
@@ -159,10 +204,7 @@ def _check_manifest_name_alignment(root: Path) -> list[str]:
     plugins = mp_data.get("plugins")
     if not isinstance(plugin_name, str) or not isinstance(plugins, list) or not plugins:
         return []
-    errors: list[str] = []
-    mp_names = [p.get("name") for p in plugins if isinstance(p, dict)]
-    if mp_names != [plugin_name]:
-        errors.append(f"marketplace.json plugins {mp_names!r} must match root plugin.json name {plugin_name!r}")
+    errors = _check_marketplace_plugin_names(plugins, plugin_name)
     apm_data = _load_optional_yaml_dict(root / "apm.yml")
     if apm_data is not None and apm_data.get("name") != plugin_name:
         errors.append(f"apm.yml name {apm_data.get('name')!r} must match root plugin.json name {plugin_name!r}")

@@ -269,8 +269,12 @@ SHA-256 checksums.
 - **Antigravity:** `agy plugin install ./selamy-agent-skills-<version>`
 - **Gemini CLI:** `gemini skills install ./selamy-agent-skills-<version>/skills --scope user`
 
-Pin workloads to a release tag (`vX.Y.Z`) rather than a moving branch. See
-`docs/INSTALL.md` for checksum verification and pinned configuration.
+Pin workloads to a release tag (`vX.Y.Z`) rather than a moving branch. The
+marketplace index temporarily keeps a deprecated skills-only compatibility
+alias (`selamy-skills@selamy-labs`) sharing the same `skills/` root for
+existing Claude Code consumers; it is scheduled for removal in `v1.0.0` (no
+earlier than `2027-03-31`). See `docs/INSTALL.md` for checksum verification,
+migration notes, and pinned configuration.
 
 ## Install with the skills CLI (any agent)
 

@@ -339,3 +339,57 @@ def test_settings_json_accepts_pinned_legacy_tag_plugin_id(tmp_path: Path) -> No
     )
 
     assert validate_manifest_copies(tmp_path) == []
+
+
+@pytest.mark.parametrize("release_ver", ["v0.83.0", "1.0.0", DEV_VERSION])
+def test_dual_marketplace_entries_stay_version_synced_and_preserve_alias_description(
+    tmp_path: Path,
+    release_ver: str,
+) -> None:
+    from scripts import build_apm_bundle
+
+    _seed_sample_repo(tmp_path, version=DEV_VERSION, with_git=False)
+    mp_path = tmp_path / ".claude-plugin" / "marketplace.json"
+    mp = json.loads(mp_path.read_text(encoding="utf-8"))
+    alias_desc = "Deprecated compatibility alias; remove in v1.0.0."
+    mp["plugins"].append(
+        {
+            "name": "selamy-skills",
+            "source": "./",
+            "version": DEV_VERSION,
+            "description": alias_desc,
+        }
+    )
+    mp_path.write_text(json.dumps(mp, indent=2) + "\n", encoding="utf-8")
+
+    sync_generated_copies(tmp_path, version=release_ver)
+    expected = normalize_version(release_ver)
+    synced_mp = json.loads(mp_path.read_text(encoding="utf-8"))
+
+    assert [entry["version"] for entry in synced_mp["plugins"]] == [expected, expected]
+    assert synced_mp["plugins"][1]["description"] == alias_desc
+    assert validate_generated_copies(tmp_path, expected_version=expected) == []
+    assert build_apm_bundle._verify_stamped_manifests(tmp_path, expected) == []
+
+
+def test_dual_marketplace_alias_version_drift_fails_validation(tmp_path: Path) -> None:
+    from scripts import build_apm_bundle
+
+    _seed_sample_repo(tmp_path, version="0.83.0", with_git=False)
+    mp_path = tmp_path / ".claude-plugin" / "marketplace.json"
+    mp = json.loads(mp_path.read_text(encoding="utf-8"))
+    mp["plugins"].append(
+        {
+            "name": "selamy-skills",
+            "source": "./",
+            "version": "0.1.0",
+            "description": "Deprecated compatibility alias; remove in v1.0.0.",
+        }
+    )
+    mp_path.write_text(json.dumps(mp, indent=2) + "\n", encoding="utf-8")
+
+    version_errors = validate_version_sync(tmp_path, expected_version="0.83.0")
+    stamp_errors = build_apm_bundle._verify_stamped_manifests(tmp_path, "0.83.0")
+
+    assert any("Version mismatch" in e for e in version_errors)
+    assert any("plugins[1].version" in e for e in stamp_errors)

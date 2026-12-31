@@ -143,6 +143,193 @@ def test_validate_marketplace_files_rejects_legacy_plugin_and_mcp(tmp_path: Path
     assert any("marketplace.json plugins ['other'] must match root plugin.json name 'p'" in e for e in errs2)
 
 
+def test_validate_marketplace_accepts_deprecated_compat_alias_alongside_canonical(tmp_path: Path) -> None:
+    import json
+
+    (tmp_path / ".claude-plugin").mkdir()
+    (tmp_path / "plugin.json").write_text(
+        json.dumps(
+            {
+                "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+                "name": "selamy-agent-skills",
+                "version": "0.0.0-dev",
+                "description": "Canonical plugin.",
+                "author": {"name": "Selamy Labs"},
+                "license": "MIT",
+            }
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / ".claude-plugin" / "marketplace.json").write_text(
+        json.dumps(
+            {
+                "name": "selamy-labs",
+                "owner": {"name": "Selamy Labs"},
+                "version": "0.0.0-dev",
+                "plugins": [
+                    {
+                        "name": "selamy-agent-skills",
+                        "source": "./",
+                        "version": "0.0.0-dev",
+                        "description": "Canonical plugin.",
+                    },
+                    {
+                        "name": "selamy-skills",
+                        "source": "./",
+                        "version": "0.0.0-dev",
+                        "description": "Deprecated compatibility alias; remove in v1.0.0.",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    errors = validate_marketplace_files(tmp_path)
+
+    assert errors == []
+
+
+@pytest.mark.parametrize(
+    ("plugins", "expected_fragment"),
+    [
+        (
+            [
+                {
+                    "name": "selamy-agent-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Canonical plugin.",
+                },
+                {
+                    "name": "selamy-agent-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Canonical plugin.",
+                },
+            ],
+            "must not contain duplicate plugin names",
+        ),
+        (
+            [
+                {
+                    "name": "selamy-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Deprecated alias only.",
+                },
+            ],
+            "must match root plugin.json name 'selamy-agent-skills'",
+        ),
+        (
+            [
+                {
+                    "name": "selamy-agent-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Canonical plugin.",
+                },
+                {
+                    "name": "unexpected-alias",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Deprecated unknown alias.",
+                },
+            ],
+            "must match root plugin.json name 'selamy-agent-skills'",
+        ),
+        (
+            [
+                {
+                    "name": "selamy-agent-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Canonical plugin.",
+                },
+                {
+                    "name": "selamy-skills",
+                    "source": "./duplicate-skills",
+                    "version": "0.0.0-dev",
+                    "description": "Deprecated alias with separate copy.",
+                },
+            ],
+            "must share source './'",
+        ),
+        (
+            [
+                {
+                    "name": "selamy-agent-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Canonical plugin.",
+                },
+                {
+                    "name": "selamy-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Alias without removal notice.",
+                },
+            ],
+            "description must state deprecation",
+        ),
+        (
+            [
+                {
+                    "name": "selamy-agent-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Canonical plugin.",
+                },
+                {
+                    "name": "selamy-skills",
+                    "source": "./",
+                    "version": "0.0.0-dev",
+                    "description": "Deprecated alias with MCP.",
+                    "mcpServers": "./mcp-servers.json",
+                },
+            ],
+            "must not declare 'mcpServers'",
+        ),
+    ],
+)
+def test_validate_marketplace_rejects_invalid_compat_alias_entries(
+    tmp_path: Path,
+    plugins: list[dict[str, Any]],
+    expected_fragment: str,
+) -> None:
+    import json
+
+    (tmp_path / ".claude-plugin").mkdir()
+    (tmp_path / "plugin.json").write_text(
+        json.dumps(
+            {
+                "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+                "name": "selamy-agent-skills",
+                "version": "0.0.0-dev",
+                "description": "Canonical plugin.",
+                "author": {"name": "Selamy Labs"},
+                "license": "MIT",
+            }
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / ".claude-plugin" / "marketplace.json").write_text(
+        json.dumps(
+            {
+                "name": "selamy-labs",
+                "owner": {"name": "Selamy Labs"},
+                "version": "0.0.0-dev",
+                "plugins": plugins,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    errors = validate_marketplace_files(tmp_path)
+
+    assert any(expected_fragment in err for err in errors)
+
+
 def test_validate_release_scanners_valid() -> None:
     job = _make_valid_verify_job()
     assert validate_release_scanners(job, "verify") == []

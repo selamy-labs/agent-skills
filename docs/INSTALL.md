@@ -71,6 +71,23 @@ For reproducible pinned workloads, declare a release tag `ref` in
 }
 ```
 
+### Deprecated compatibility alias (`selamy-skills`)
+
+`.claude-plugin/marketplace.json` temporarily retains a compatibility entry
+named `selamy-skills` pointing at the same repository root (`"./"`, skills
+only, no duplicate `skills/` copy) alongside `selamy-agent-skills`. Existing
+Claude Code configurations that enable `selamy-skills@selamy-labs` without a
+pinned tag continue loading the same skill catalog unchanged across the
+transition.
+
+- New installations and Codex CLI must use `selamy-agent-skills@selamy-labs`.
+- The `selamy-skills` alias is **skills only** (no bundled MCP servers);
+  workloads requiring legacy bundled MCP servers should pin a pre-`v0.83.0`
+  release tag.
+- **Removal schedule:** the `selamy-skills` marketplace alias is scheduled for
+  removal in **`v1.0.0`** (and **no earlier than 2027-03-31**), once existing
+  consumers have pinned a release tag or migrated to `selamy-agent-skills`.
+
 ### Codex CLI
 
 Codex reads the same marketplace index and Agent Plugins 1.0.0 root:
