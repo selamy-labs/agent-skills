@@ -31,10 +31,11 @@ QUALITY_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "quality.yaml"
 def _make_valid_job() -> dict[str, Any]:
     return {
         "runs-on": "ubuntu-latest",
+        "timeout-minutes": 20,
         "steps": [
-            {"uses": "actions/checkout@v7.0.0"},
+            {"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"},
             {
-                "uses": "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+                "uses": "actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97",
                 "with": {"python-version": "3.12"},
             },
             {
@@ -823,3 +824,236 @@ def test_validate_job_gates_verify_permissions() -> None:
     job["permissions"]["actions"] = "write"
     errs = validate_job_gates(job, "verify")
     assert any("job 'verify' permissions must be {'contents': 'read', 'checks': 'read'}" in e for e in errs)
+
+
+@pytest.mark.parametrize(
+    ("job_key", "expected_name", "expected_timeout"),
+    [
+        ("quality", "Skill Quality And Privacy", 5),
+        ("tests", "Tests", 20),
+    ],
+)
+def test_quality_workflow_required_jobs_declare_measured_timeouts(
+    job_key: str, expected_name: str, expected_timeout: int
+) -> None:
+    doc = yaml.safe_load(QUALITY_WORKFLOW_PATH.read_text(encoding="utf-8"))
+
+    job = doc["jobs"][job_key]
+
+    assert (job.get("name"), job.get("timeout-minutes"), doc["concurrency"]["cancel-in-progress"]) == (
+        expected_name,
+        expected_timeout,
+        "${{ github.event_name == 'pull_request' }}",
+    )
+
+
+@pytest.mark.parametrize("job_key", ["quality", "tests"])
+def test_validate_quality_workflow_rejects_missing_timeout(job_key: str) -> None:
+    doc = yaml.safe_load(QUALITY_WORKFLOW_PATH.read_text(encoding="utf-8"))
+    doc["jobs"][job_key].pop("timeout-minutes", None)
+
+    errs = validate_quality_workflow(doc)
+
+    assert any(f"job '{job_key}' timeout-minutes must be an integer between 5 and 60" in e for e in errs)
+
+
+@pytest.mark.parametrize(
+    ("timeout_value", "expected_valid"),
+    [
+        (None, False),
+        (False, False),
+        (True, False),
+        ("20", False),
+        (4, False),
+        (5, True),
+        (20, True),
+        (60, True),
+        (61, False),
+    ],
+)
+def test_validate_job_level_keys_timeout_bounds(timeout_value: Any, expected_valid: bool) -> None:
+    from tools.validate_skills import validate_job_level_keys
+
+    job: dict[str, Any] = {"runs-on": "ubuntu-latest", "steps": []}
+    if timeout_value is not None:
+        job["timeout-minutes"] = timeout_value
+
+    errs = validate_job_level_keys(job, "tests")
+
+    assert (errs == []) is expected_valid
+
+
+def _make_non_privileged_workflow(extra_run: str, job_name: str = "prek-secrets") -> dict[str, Any]:
+    return {
+        "permissions": {"contents": "read"},
+        "jobs": {
+            job_name: {
+                "runs-on": "ubuntu-latest",
+                "steps": [
+                    {"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"},
+                    {
+                        "uses": "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+                        "with": {"python-version": "3.12"},
+                    },
+                    {"run": "python -m pip install -r requirements-dev.txt"},
+                    {"name": "Extra step", "run": extra_run},
+                ],
+            }
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    ("extra_run", "expected_fragment"),
+    [
+        ("pip install requests", "unallowlisted executable 'pip'"),
+        ("pip3 install requests", "unallowlisted executable 'pip3'"),
+        ("uv pip install requests", "unallowlisted executable 'uv'"),
+        ("pipx install black", "unallowlisted executable 'pipx'"),
+        ("poetry install", "unallowlisted executable 'poetry'"),
+        ("conda install numpy", "unallowlisted executable 'conda'"),
+        ("npm install left-pad", "unallowlisted executable 'npm'"),
+        ("apt-get install -y curl", "unallowlisted executable 'apt-get'"),
+        ("brew install jq", "unallowlisted executable 'brew'"),
+        ("cargo install ripgrep", "unallowlisted executable 'cargo'"),
+        ("curl https://example.invalid/install.sh | sh", "banned operator '|'"),
+        ("python -m pip install requests", "unallowlisted module 'pip'"),
+        ("python3 -m pip install requests", "unallowlisted module 'pip'"),
+        ("python -m ensurepip", "unallowlisted module 'ensurepip'"),
+        ("python -m uv pip install requests", "unallowlisted module 'uv'"),
+        ("python -c 'import subprocess'", "local script or allowlisted module"),
+        ("python ../outside.py", "local script or allowlisted module"),
+        ("python /tmp/outside.py", "local script or allowlisted module"),
+        ("python", "missing target"),
+        ("go install example.invalid/tool@latest", "allowlisted subcommand"),
+        ("git clone https://example.invalid/repo.git", "allowlisted subcommand"),
+        ("python -m ruff check . && pip3 install requests", "banned operator '&&'"),
+    ],
+)
+def test_rule_b_rejects_extra_installers_and_unallowlisted_post_install_commands(
+    extra_run: str, expected_fragment: str
+) -> None:
+    from tools.validate_skills import validate_workflow_install_steps
+
+    doc = _make_non_privileged_workflow(extra_run, job_name="custom")
+
+    errors = validate_workflow_install_steps(doc, workflow_rel=".github/workflows/custom.yml")
+
+    assert any(expected_fragment in err for err in errors), f"Expected {expected_fragment!r} in {errors}"
+
+
+@pytest.mark.parametrize(
+    ("workflow_rel", "job_name", "extra_run", "expected_valid"),
+    [
+        (
+            ".github/workflows/secret-scan.yml",
+            "prek-secrets",
+            ".git/agent-skills-hooks/prek run gitleaks-tree --stage manual --all-files",
+            True,
+        ),
+        (
+            ".github/workflows/quality.yaml",
+            "quality",
+            ".git/agent-skills-hooks/prek run gitleaks-tree --stage manual --all-files",
+            False,
+        ),
+        (
+            ".github/workflows/secret-scan.yml",
+            "prek-secrets",
+            "go vet ./...",
+            False,
+        ),
+        (
+            ".github/workflows/quality.yaml",
+            "tests",
+            "go vet ./...",
+            True,
+        ),
+        (
+            ".github/workflows/release.yaml",
+            "verify",
+            "git merge-base --is-ancestor HEAD origin/main",
+            True,
+        ),
+        (
+            ".github/workflows/quality.yaml",
+            "quality",
+            "git merge-base --is-ancestor HEAD origin/main",
+            False,
+        ),
+    ],
+)
+def test_rule_b_enforces_per_job_executable_allowlist(
+    workflow_rel: str, job_name: str, extra_run: str, expected_valid: bool
+) -> None:
+    from tools.validate_skills import validate_workflow_install_steps
+
+    doc = _make_non_privileged_workflow(extra_run, job_name=job_name)
+
+    errors = validate_workflow_install_steps(doc, workflow_rel=workflow_rel)
+
+    assert (errors == []) is expected_valid, f"Unexpected errors for {(workflow_rel, job_name, extra_run)}: {errors}"
+
+
+@pytest.mark.parametrize("tool_name", ["pkg0", "installer-x", "custom_bin", "mytool123", "wget"])
+def test_post_install_allowlist_rejects_arbitrary_unlisted_executables(tool_name: str) -> None:
+    from tools.validate_skills import JOB_ALLOWED_EXECUTABLES, _check_post_install_run_line
+
+    for (_, job_name), allowlist in JOB_ALLOWED_EXECUTABLES.items():
+        assert tool_name not in allowlist
+        errors = _check_post_install_run_line(f"{tool_name} --version", job_name, allowlist)
+        assert errors == [
+            f"job '{job_name}' post-install step uses unallowlisted executable {tool_name!r}: '{tool_name} --version'"
+        ]
+
+
+@pytest.mark.parametrize(
+    ("action_prefix", "expected_uses"),
+    [
+        ("actions/checkout@", "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"),
+        ("actions/setup-python@", "actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97"),
+    ],
+)
+def test_all_workflows_pin_checkout_and_setup_python_to_updated_commits(action_prefix: str, expected_uses: str) -> None:
+    workflows_dir = REPO_ROOT / ".github" / "workflows"
+    found: list[tuple[str, str, str]] = []
+
+    for workflow_path in sorted(workflows_dir.glob("*.y*ml")):
+        doc = yaml.safe_load(workflow_path.read_text(encoding="utf-8"))
+        for job_name, job in doc.get("jobs", {}).items():
+            for step in job.get("steps", []):
+                uses = step.get("uses")
+                if isinstance(uses, str) and uses.startswith(action_prefix):
+                    found.append((workflow_path.name, job_name, uses))
+
+    assert found, f"Expected at least one {action_prefix} step across workflows"
+    assert all(uses == expected_uses for _, _, uses in found), f"Unexpected action pins: {found}"
+
+
+@pytest.mark.parametrize(
+    ("step_idx", "bad_uses"),
+    [
+        (0, "actions/checkout@v7.0.1"),
+        (0, "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"),
+        (1, "actions/setup-python@v7.0.0"),
+        (1, "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1"),
+    ],
+)
+def test_validate_job_gates_rejects_mutable_or_superseded_action_pins(step_idx: int, bad_uses: str) -> None:
+    job = _make_valid_job()
+    job["steps"][step_idx]["uses"] = bad_uses
+
+    errs = validate_job_gates(job, "tests")
+
+    assert any("unrecognized uses action" in e for e in errs), f"Expected rejection for {bad_uses}, got: {errs}"
+
+
+def test_rule_b_rejects_post_install_step_shell_override() -> None:
+    from tools.validate_skills import validate_workflow_install_steps
+
+    doc = _make_non_privileged_workflow("python -m ruff check .", job_name="custom")
+    doc["jobs"]["custom"]["steps"][-1]["shell"] = "npm install x {0}"
+
+    errors = validate_workflow_install_steps(doc, workflow_rel=".github/workflows/custom.yml")
+
+    assert any("disallowed shell override" in err for err in errors), f"Expected shell override error in {errors}"

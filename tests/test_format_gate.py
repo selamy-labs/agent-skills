@@ -611,7 +611,7 @@ def _classify_quality_gate(step_name: str, run_cmd: str) -> str | None:
 
 
 def _validate_step_uses(step: dict[str, Any], uses: str, step_name: str, prefix: str) -> None:
-    if uses in ("actions/checkout@v7.0.0", "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"):
+    if uses == "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1":
         allowed_with = ({"fetch-depth": 0},) if "quality" in prefix else (None, {"fetch-depth": 0})
         assert step.get("with") in allowed_with, (
             f"{prefix} step {step_name!r} disallowed 'with:' on actions/checkout: {step.get('with')!r}"
@@ -937,11 +937,10 @@ def _validate_quality_workflow_job_header(job_key: str, job: dict[str, Any]) -> 
     assert job.get("runs-on") == "ubuntu-latest", (
         f"quality.yaml job '{job_key}' runs-on must be 'ubuntu-latest', got: {job.get('runs-on')!r}"
     )
-    if "timeout-minutes" in job:
-        timeout = job.get("timeout-minutes")
-        assert isinstance(timeout, int) and not isinstance(timeout, bool) and 5 <= timeout <= 60, (
-            f"quality.yaml job '{job_key}' timeout-minutes must be an integer between 5 and 60, got: {timeout!r}"
-        )
+    timeout = job.get("timeout-minutes")
+    assert isinstance(timeout, int) and not isinstance(timeout, bool) and 5 <= timeout <= 60, (
+        f"quality.yaml job '{job_key}' timeout-minutes must be an integer between 5 and 60, got: {timeout!r}"
+    )
     if "permissions" in job:
         perms = job.get("permissions")
         assert perms == {"contents": "read"}, (
