@@ -32,9 +32,9 @@ def _make_valid_job() -> dict[str, Any]:
     return {
         "runs-on": "ubuntu-latest",
         "steps": [
-            {"uses": "actions/checkout@v7.0.0"},
+            {"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"},
             {
-                "uses": "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+                "uses": "actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97",
                 "with": {"python-version": "3.12"},
             },
             {
@@ -823,3 +823,44 @@ def test_validate_job_gates_verify_permissions() -> None:
     job["permissions"]["actions"] = "write"
     errs = validate_job_gates(job, "verify")
     assert any("job 'verify' permissions must be {'contents': 'read', 'checks': 'read'}" in e for e in errs)
+
+
+@pytest.mark.parametrize(
+    ("action_prefix", "expected_uses"),
+    [
+        ("actions/checkout@", "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"),
+        ("actions/setup-python@", "actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97"),
+    ],
+)
+def test_all_workflows_pin_checkout_and_setup_python_to_updated_commits(action_prefix: str, expected_uses: str) -> None:
+    workflows_dir = REPO_ROOT / ".github" / "workflows"
+    found: list[tuple[str, str, str]] = []
+
+    for workflow_path in sorted(workflows_dir.glob("*.y*ml")):
+        doc = yaml.safe_load(workflow_path.read_text(encoding="utf-8"))
+        for job_name, job in doc.get("jobs", {}).items():
+            for step in job.get("steps", []):
+                uses = step.get("uses")
+                if isinstance(uses, str) and uses.startswith(action_prefix):
+                    found.append((workflow_path.name, job_name, uses))
+
+    assert found, f"Expected at least one {action_prefix} step across workflows"
+    assert all(uses == expected_uses for _, _, uses in found), f"Unexpected action pins: {found}"
+
+
+@pytest.mark.parametrize(
+    ("step_idx", "bad_uses"),
+    [
+        (0, "actions/checkout@v7.0.1"),
+        (0, "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"),
+        (1, "actions/setup-python@v7.0.0"),
+        (1, "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1"),
+    ],
+)
+def test_validate_job_gates_rejects_mutable_or_superseded_action_pins(step_idx: int, bad_uses: str) -> None:
+    job = _make_valid_job()
+    job["steps"][step_idx]["uses"] = bad_uses
+
+    errs = validate_job_gates(job, "tests")
+
+    assert any("unrecognized uses action" in e for e in errs), f"Expected rejection for {bad_uses}, got: {errs}"

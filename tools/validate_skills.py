@@ -623,19 +623,20 @@ def _is_pinned_action(uses_val: Any, action_name: str) -> bool:
     return bool(re.fullmatch(rf"{re.escape(action_name)}@([0-9a-fA-F]{{40}})", val))
 
 
+PINNED_CHECKOUT_ACTION = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+PINNED_SETUP_PYTHON_ACTION = "actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97"
+
 QUALITY_JOB_ALLOWED_ACTIONS: frozenset[str] = frozenset(
     {
-        "actions/checkout@v7.0.0",
-        "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0",
-        "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        PINNED_CHECKOUT_ACTION,
+        PINNED_SETUP_PYTHON_ACTION,
     }
 )
 
 ALLOWED_USES_ACTIONS: frozenset[str] = frozenset(
     {
-        "actions/checkout@v7.0.0",
-        "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0",
-        "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        PINNED_CHECKOUT_ACTION,
+        PINNED_SETUP_PYTHON_ACTION,
         "actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5",
     }
 )
@@ -797,13 +798,11 @@ def _validate_uses_step_inputs(
     errors: list[str],
 ) -> None:
     step_with = step.get("with")
-    if uses in ("actions/checkout@v7.0.0", "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"):
+    if uses == PINNED_CHECKOUT_ACTION:
         allowed_with = ({"fetch-depth": 0},) if job_name == "quality" else (None, {"fetch-depth": 0})
         if step_with not in allowed_with:
             errors.append(f"step {step_name!r} in '{job_name}' disallowed 'with:' on actions/checkout: {step_with!r}")
-    elif uses == "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1" or _is_pinned_action(
-        uses, "actions/setup-python"
-    ):
+    elif uses == PINNED_SETUP_PYTHON_ACTION or _is_pinned_action(uses, "actions/setup-python"):
         if step_with != {"python-version": "3.12"}:
             errors.append(
                 f"step {step_name!r} in '{job_name}' actions/setup-python 'with:' must be exactly "
@@ -919,12 +918,7 @@ def _inspect_tests_step(
     _check_step_coverage_command_order(run_cmd, step_name, job_name, errors)
 
 
-_CHECKOUT_ALLOWED_USES: frozenset[str] = frozenset(
-    {
-        "actions/checkout@v7.0.0",
-        "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0",
-    }
-)
+_CHECKOUT_ALLOWED_USES: frozenset[str] = frozenset({PINNED_CHECKOUT_ACTION})
 
 
 def _check_missing_uses_actions(uses_seen: set[str], job_name: str, errors: list[str]) -> None:
