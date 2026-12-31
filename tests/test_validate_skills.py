@@ -53,7 +53,7 @@ def _make_valid_job() -> dict[str, Any]:
             {"run": "python tools/validate_skills.py"},
             {"run": "python tools/validate_marketplace.py"},
             {"run": "python tools/tf_module_layout.py --self-test"},
-            {"run": "python -m unittest discover -s skills/portfolio-delivery-control/tests -v"},
+            {"run": "python scripts/verify_bundle_parity.py"},
             {
                 "run": (
                     "pytest --cov=tools --cov-branch --cov-report=term-missing "
@@ -423,7 +423,7 @@ def test_validate_job_gates_rejects_step_if_condition() -> None:
         "python tools/validate_skills.py",
         "python tools/validate_marketplace.py",
         "python tools/tf_module_layout.py --self-test",
-        "python -m unittest discover -s skills/portfolio-delivery-control/tests -v",
+        "python scripts/verify_bundle_parity.py",
     ):
         job = _make_valid_job()
         for step in job["steps"]:
@@ -814,7 +814,7 @@ def test_validate_job_gates_verify_permissions() -> None:
             {"run": "python tools/validate_skills.py"},
             {"run": "python tools/validate_marketplace.py"},
             {"run": "python tools/tf_module_layout.py --self-test"},
-            {"run": "python -m unittest discover -s skills/portfolio-delivery-control/tests"},
+            {"run": "python scripts/verify_bundle_parity.py"},
         ],
     }
     errs = validate_job_gates(job, "verify")

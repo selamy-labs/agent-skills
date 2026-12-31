@@ -23,6 +23,7 @@ jobs:
         .github/workflows/**
         apm.yml
         plugin.json
+        skills.lock.json
         skills/**
         tools/**
         scripts/**

@@ -11,7 +11,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-CANDIDATE = Path(__file__).resolve().parents[1] / "skills"
+from tools.skill_pins import ensure_materialized_skills
+
+CANDIDATE = ensure_materialized_skills(Path(__file__).resolve().parents[1])
 
 
 def read_skill(name: str) -> str:

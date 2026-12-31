@@ -149,9 +149,12 @@ def validate_skill(text: str, skill_path: Path, known_names: set[str]) -> list[s
 
 
 def validate_all_skills(root: Path) -> tuple[list[str], int]:
-    """Validate all skills under root/skills/. Returns (errors, count)."""
+    """Validate all local and pinned materialized skills under root. Returns (errors, count)."""
+    from tools.skill_pins import ensure_materialized_skills
+
     errors: list[str] = []
-    skills = sorted((root / "skills").glob("*/SKILL.md"))
+    skills_dir = ensure_materialized_skills(root)
+    skills = sorted(skills_dir.glob("*/SKILL.md"))
     if not skills:
         errors.append("no skills found under skills/*/SKILL.md")
         return errors, 0

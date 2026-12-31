@@ -548,10 +548,10 @@ CANONICAL_TESTS_SCRIPT_COMMANDS: dict[tuple[str, ...], str] = {
     ("python3", "-B", "tools/tf_module_layout.py", "--self-test"): "tf_module_layout",
     ("go", "vet", "./..."): "go_vet",
     ("go", "vet", "./tools/hclblocks/..."): "go_vet",
-    ("python", "-m", "unittest", "discover", "-s", "skills/portfolio-delivery-control/tests", "-v"): "unittest",
-    ("python3", "-m", "unittest", "discover", "-s", "skills/portfolio-delivery-control/tests", "-v"): "unittest",
-    ("python", "-B", "-m", "unittest", "discover", "-s", "skills/portfolio-delivery-control/tests", "-v"): "unittest",
-    ("python3", "-B", "-m", "unittest", "discover", "-s", "skills/portfolio-delivery-control/tests", "-v"): "unittest",
+    ("python", "scripts/verify_bundle_parity.py"): "bundle_parity",
+    ("python3", "scripts/verify_bundle_parity.py"): "bundle_parity",
+    ("python", "-B", "scripts/verify_bundle_parity.py"): "bundle_parity",
+    ("python3", "-B", "scripts/verify_bundle_parity.py"): "bundle_parity",
     ("python", "-m", "tests.test_coverage_threshold", "coverage.json"): "coverage_threshold",
     ("python3", "-m", "tests.test_coverage_threshold", "coverage.json"): "coverage_threshold",
     ("python", "-B", "-m", "tests.test_coverage_threshold", "coverage.json"): "coverage_threshold",
@@ -565,8 +565,7 @@ def _classify_script_gate(step_name: str, run_cmd: str) -> str | None:
         "tools/validate_marketplace.py",
         "tools/tf_module_layout.py",
         "go vet",
-        "unittest discover",
-        "skills/portfolio-delivery-control/tests",
+        "scripts/verify_bundle_parity.py",
         "tests.test_coverage_threshold",
     )
     for trigger in triggers:
@@ -749,7 +748,7 @@ def _validate_quality_tests_steps(steps: list[Any]) -> None:
         "validate_marketplace": "validate_marketplace.py",
         "tf_module_layout": "tf_module_layout.py --self-test",
         "go_vet": "go vet ./...",
-        "unittest": "unittest discover",
+        "bundle_parity": "scripts/verify_bundle_parity.py",
     }
     for gate_key, gate_desc in expected_gates.items():
         assert gate_key in detected_gates, f"quality.yaml tests job missing {gate_desc}"
@@ -762,6 +761,7 @@ MANDATORY_QUALITY_JOB_SCRIPTS = (
     "security_scan.py",
     "test_security_scan.py",
     "check_apm_public_sources.py",
+    "sync_generated_copies.py",
     "public_api_stability.py",
     "test_pr_workflow_cancellation.py",
     "test_semantic_release.py",
@@ -770,11 +770,12 @@ MANDATORY_QUALITY_JOB_SCRIPTS = (
 CANONICAL_QUALITY_JOB_COMMANDS: dict[tuple[str, ...], str] = {
     cmd: script
     for script in MANDATORY_QUALITY_JOB_SCRIPTS
+    for extra in ((("--check", "--check-links"),) if script == "sync_generated_copies.py" else ((),))
     for cmd in (
-        ("python", f"scripts/{script}"),
-        ("python3", f"scripts/{script}"),
-        ("python", "-B", f"scripts/{script}"),
-        ("python3", "-B", f"scripts/{script}"),
+        ("python", f"scripts/{script}", *extra),
+        ("python3", f"scripts/{script}", *extra),
+        ("python", "-B", f"scripts/{script}", *extra),
+        ("python3", "-B", f"scripts/{script}", *extra),
     )
 }
 
@@ -1201,8 +1202,8 @@ def _validate_release_publish_step_4_tag(s4: Any) -> None:
     canonical_lines = [
         'git config user.name "github-actions[bot]"',
         'git config user.email "41898282+github-actions[bot]@users.noreply.github.com"',
-        "git add apm.yml plugin.json .claude-plugin/marketplace.json",
-        'git commit -m "chore(release): stamp ${{ steps.plan.outputs.next_tag }}"',
+        "git add apm.yml plugin.json .claude-plugin/marketplace.json skills",
+        'git commit -m "chore(release): build ${{ steps.plan.outputs.next_tag }}"',
         'git tag -a "${{ steps.plan.outputs.next_tag }}" -F release-notes.md',
         'git push origin "${{ steps.plan.outputs.next_tag }}"',
     ]
@@ -1216,7 +1217,8 @@ def _validate_release_publish_step_4_tag(s4: Any) -> None:
 
 def _validate_release_publish_step_5_release(s5: Any) -> None:
     expected_cmd = (
-        'gh release create "${{ steps.plan.outputs.next_tag }}" dist/*.zip dist/*.sha256 --notes-file release-notes.md'
+        'gh release create "${{ steps.plan.outputs.next_tag }}" dist/*.zip dist/*.sha256 dist/skills-index.json'
+        " --notes-file release-notes.md"
     )
     assert isinstance(s5, dict), "release job step 5 must be mapping"
     assert s5.get("name") == "Create GitHub release", "release job step 5 must be Create GitHub release"
@@ -1461,7 +1463,7 @@ class TestFormatGateNegativeMutants:
             "python tools/validate_skills.py",
             "python tools/validate_marketplace.py",
             "python tools/tf_module_layout.py --self-test",
-            "python -m unittest discover -s skills/portfolio-delivery-control/tests -v",
+            "python scripts/verify_bundle_parity.py",
         ],
     )
     def test_quality_fails_when_required_step_if_condition(self, target_script: str) -> None:
@@ -3539,7 +3541,7 @@ class TestR38Hygiene:
         assert PRIVILEGED_JOB_ALLOWED_SCRIPTS == frozenset(
             {"scripts/semantic_release.py", "scripts/build_apm_bundle.py"}
         )
-        assert PRIVILEGED_SCRIPT_ALLOWED_LOCAL_MODULES == frozenset({"tools.release_gate"})
+        assert PRIVILEGED_SCRIPT_ALLOWED_LOCAL_MODULES == frozenset({"tools.release_gate", "tools.skill_pins"})
         assert ALLOWED_POST_INSTALL_USES == frozenset({"actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5"})
 
     def test_helper_closure_rejects_relative_imports_and_package_init(self, tmp_path: Path) -> None:
@@ -4592,10 +4594,12 @@ class TestR45SkillLocalImportReconciliation:
 
     def test_rule_c_passes_on_merged_repository(self) -> None:
         import tools.validate_skills as val_skills
+        from tools.skill_pins import ensure_materialized_skills
 
         assert val_skills.validate_tracked_python_imports(REPO_ROOT) == []
-        workflow_script = REPO_ROOT / "skills" / "portfolio-delivery-control" / "scripts" / "workflow.py"
-        errs_wf = val_skills._validate_single_python_file(workflow_script, REPO_ROOT, set())
+        mat_root = ensure_materialized_skills(REPO_ROOT).parent
+        workflow_script = mat_root / "skills" / "portfolio-delivery-control" / "scripts" / "workflow.py"
+        errs_wf = val_skills._validate_single_python_file(workflow_script, mat_root, set())
         assert errs_wf == []
 
     def test_rule_c_rejects_unmapped_third_party_import_in_skill_scripts(self, tmp_path: Path) -> None:

@@ -9,6 +9,7 @@ raw refused values or YAML parser excerpts.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from typing import Any
 import yaml
 
 from tools.privacy import findings_for_text
+from tools.skill_pins import LOCKFILE_NAME, validate_lockfile_data
 
 _RESTRICTED_SOURCE_RE = re.compile(
     r"(^git@|ssh://|file://|(^|/)internal[-_]|[-_]internal(/|$)|(^|/)\.\.(/|$))",
@@ -114,8 +116,23 @@ def _validate_dependency_sections(doc: dict[str, Any]) -> list[str]:
     return errors
 
 
+def _validate_skills_lock(repo_root: Path) -> list[str]:
+    lock_path = repo_root / LOCKFILE_NAME
+    if not lock_path.is_file():
+        return []
+    raw = lock_path.read_text(encoding="utf-8")
+    errors = _check_privacy(raw, LOCKFILE_NAME)
+    try:
+        doc = json.loads(raw)
+    except Exception as exc:
+        errors.append(f"{LOCKFILE_NAME}: failed to parse JSON ({type(exc).__name__})")
+        return errors
+    errors.extend(validate_lockfile_data(doc, privacy_check=_check_privacy))
+    return errors
+
+
 def validate_apm_manifest(repo_root: Path) -> list[str]:
-    """Validate apm.yml (and optional apm.lock.yaml) under repo_root."""
+    """Validate apm.yml (and optional apm.lock.yaml / skills.lock.json) under repo_root."""
     manifest_path = repo_root / "apm.yml"
     if not manifest_path.is_file():
         return ["apm.yml: missing APM manifest"]
@@ -136,4 +153,5 @@ def validate_apm_manifest(repo_root: Path) -> list[str]:
     errors.extend(_validate_includes(doc.get("includes")))
     errors.extend(_validate_dependency_sections(doc))
     errors.extend(_validate_lockfile(repo_root / "apm.lock.yaml"))
+    errors.extend(_validate_skills_lock(repo_root))
     return errors

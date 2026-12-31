@@ -184,7 +184,9 @@ class TestValidateAllSkills:
         assert errors == []
 
     def test_all_real_skills_parse_with_strict_yaml(self, repo_root: Path) -> None:
-        skill_files = sorted((repo_root / "skills").glob("*/SKILL.md"))
+        from tools.skill_pins import ensure_materialized_skills
+
+        skill_files = sorted(ensure_materialized_skills(repo_root).glob("*/SKILL.md"))
         assert skill_files
         failures: list[str] = []
         for skill_file in skill_files:

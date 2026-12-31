@@ -4,11 +4,11 @@
       "source": {
         "source": "github",
         "repo": "selamy-labs/agent-skills",
-        "ref": "v0.34.0"
+        "ref": "v0.83.0"
       }
     }
   },
   "enabledPlugins": {
-    "selamy-skills@selamy-labs": true
+    "selamy-agent-skills@selamy-labs": true
   }
 }

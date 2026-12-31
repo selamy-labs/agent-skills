@@ -422,12 +422,12 @@ def _check_script_token(tokens: list[str], gates_found: dict[str, bool]) -> None
     ):
         gates_found["go_vet"] = True
     elif tok_tuple in (
-        ("python", "-m", "unittest", "discover", "-s", "skills/portfolio-delivery-control/tests", "-v"),
-        ("python3", "-m", "unittest", "discover", "-s", "skills/portfolio-delivery-control/tests", "-v"),
-        ("python", "-B", "-m", "unittest", "discover", "-s", "skills/portfolio-delivery-control/tests", "-v"),
-        ("python3", "-B", "-m", "unittest", "discover", "-s", "skills/portfolio-delivery-control/tests", "-v"),
+        ("python", "scripts/verify_bundle_parity.py"),
+        ("python3", "scripts/verify_bundle_parity.py"),
+        ("python", "-B", "scripts/verify_bundle_parity.py"),
+        ("python3", "-B", "scripts/verify_bundle_parity.py"),
     ):
-        gates_found["unittest_discover"] = True
+        gates_found["bundle_parity"] = True
     elif tok_tuple in (
         ("python", "-m", "tests.test_coverage_threshold", "coverage.json"),
         ("python3", "-m", "tests.test_coverage_threshold", "coverage.json"),
@@ -649,6 +649,7 @@ CANONICAL_QUALITY_RUN_ARGVS: frozenset[tuple[str, ...]] = frozenset(
         ("python", "scripts/security_scan.py"),
         ("python", "scripts/test_security_scan.py"),
         ("python", "scripts/check_apm_public_sources.py"),
+        ("python", "scripts/sync_generated_copies.py", "--check", "--check-links"),
         ("python", "scripts/public_api_stability.py"),
         ("python", "scripts/test_pr_workflow_cancellation.py"),
         ("python", "scripts/test_semantic_release.py"),
@@ -664,7 +665,7 @@ CANONICAL_TESTS_RUN_SEQUENCE: tuple[tuple[str, ...], ...] = (
     ("python", "tools/validate_skills.py"),
     ("python", "tools/validate_marketplace.py"),
     ("python", "tools/tf_module_layout.py", "--self-test"),
-    ("python", "-m", "unittest", "discover", "-s", "skills/portfolio-delivery-control/tests", "-v"),
+    ("python", "scripts/verify_bundle_parity.py"),
     (
         "pytest",
         "--cov=tools",
@@ -1013,7 +1014,7 @@ def _init_gates_found(job_name: str) -> dict[str, bool]:
         "tf_module_layout": False,
     }
     if job_name in ("tests", "test"):
-        gates_found["unittest_discover"] = False
+        gates_found["bundle_parity"] = False
         gates_found["coverage_threshold"] = False
     return gates_found
 
@@ -1345,7 +1346,7 @@ def _validate_quality_workflow_jobs(jobs: dict[str, Any]) -> list[str]:
 
 CANONICAL_INSTALL_CMD = "python -m pip install -r requirements-dev.txt"
 
-LOCAL_TOP_LEVEL: frozenset[str] = frozenset({"scripts", "skills", "tests", "tools"})
+LOCAL_TOP_LEVEL: frozenset[str] = frozenset({"scripts", "tests", "tools"})
 
 MODULE_TO_DIST: dict[str, str] = {
     "yaml": "pyyaml",
@@ -1402,7 +1403,7 @@ PRIVILEGED_JOB_ALLOWED_SCRIPTS: frozenset[str] = frozenset(
     {"scripts/semantic_release.py", "scripts/build_apm_bundle.py"}
 )
 
-PRIVILEGED_SCRIPT_ALLOWED_LOCAL_MODULES: frozenset[str] = frozenset({"tools.release_gate"})
+PRIVILEGED_SCRIPT_ALLOWED_LOCAL_MODULES: frozenset[str] = frozenset({"tools.release_gate", "tools.skill_pins"})
 
 ALLOWED_POST_INSTALL_USES: frozenset[str] = frozenset(
     {

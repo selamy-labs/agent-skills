@@ -42,6 +42,8 @@ REQUIRED_RELEASE_SCANNERS = (
     "security_scan.py",
     "test_security_scan.py",
     "check_apm_public_sources.py",
+    "sync_generated_copies.py",
+    "verify_bundle_parity.py",
     "public_api_stability.py",
     "test_pr_workflow_cancellation.py",
     "test_semantic_release.py",
@@ -50,11 +52,12 @@ REQUIRED_RELEASE_SCANNERS = (
 CANONICAL_SCANNER_COMMANDS: dict[tuple[str, ...], str] = {
     cmd: scanner
     for scanner in REQUIRED_RELEASE_SCANNERS
+    for extra in ((("--check", "--check-links"),) if scanner == "sync_generated_copies.py" else ((),))
     for cmd in (
-        ("python", f"scripts/{scanner}"),
-        ("python3", f"scripts/{scanner}"),
-        ("python", "-B", f"scripts/{scanner}"),
-        ("python3", "-B", f"scripts/{scanner}"),
+        ("python", f"scripts/{scanner}", *extra),
+        ("python3", f"scripts/{scanner}", *extra),
+        ("python", "-B", f"scripts/{scanner}", *extra),
+        ("python3", "-B", f"scripts/{scanner}", *extra),
     )
 }
 
@@ -488,6 +491,7 @@ MANDATORY_QUALITY_JOB_SCRIPTS = (
     "security_scan.py",
     "test_security_scan.py",
     "check_apm_public_sources.py",
+    "sync_generated_copies.py",
     "public_api_stability.py",
     "test_pr_workflow_cancellation.py",
     "test_semantic_release.py",
@@ -496,11 +500,12 @@ MANDATORY_QUALITY_JOB_SCRIPTS = (
 CANONICAL_QUALITY_JOB_COMMANDS: dict[tuple[str, ...], str] = {
     cmd: script
     for script in MANDATORY_QUALITY_JOB_SCRIPTS
+    for extra in ((("--check", "--check-links"),) if script == "sync_generated_copies.py" else ((),))
     for cmd in (
-        ("python", f"scripts/{script}"),
-        ("python3", f"scripts/{script}"),
-        ("python", "-B", f"scripts/{script}"),
-        ("python3", "-B", f"scripts/{script}"),
+        ("python", f"scripts/{script}", *extra),
+        ("python3", f"scripts/{script}", *extra),
+        ("python", "-B", f"scripts/{script}", *extra),
+        ("python3", "-B", f"scripts/{script}", *extra),
     )
 }
 
@@ -556,7 +561,7 @@ def _is_unconditional_step(job_name: str, step_name: str, run_cmd: str) -> bool:
         or "tools/validate_skills.py" in run_cmd
         or "tools/validate_marketplace.py" in run_cmd
         or "tools/tf_module_layout.py" in run_cmd
-        or "unittest discover" in run_cmd
+        or "scripts/verify_bundle_parity.py" in run_cmd
     ):
         return True
     if any(s in run_cmd or s in step_name for s in MANDATORY_QUALITY_JOB_SCRIPTS):
@@ -1080,8 +1085,8 @@ def _validate_release_publish_step_4_tag(s4: Any) -> None:
     canonical_lines = [
         'git config user.name "github-actions[bot]"',
         'git config user.email "41898282+github-actions[bot]@users.noreply.github.com"',
-        "git add apm.yml plugin.json .claude-plugin/marketplace.json",
-        'git commit -m "chore(release): stamp ${{ steps.plan.outputs.next_tag }}"',
+        "git add apm.yml plugin.json .claude-plugin/marketplace.json skills",
+        'git commit -m "chore(release): build ${{ steps.plan.outputs.next_tag }}"',
         'git tag -a "${{ steps.plan.outputs.next_tag }}" -F release-notes.md',
         'git push origin "${{ steps.plan.outputs.next_tag }}"',
     ]
@@ -1095,7 +1100,8 @@ def _validate_release_publish_step_4_tag(s4: Any) -> None:
 
 def _validate_release_publish_step_5_release(s5: Any) -> None:
     expected_cmd = (
-        'gh release create "${{ steps.plan.outputs.next_tag }}" dist/*.zip dist/*.sha256 --notes-file release-notes.md'
+        'gh release create "${{ steps.plan.outputs.next_tag }}" dist/*.zip dist/*.sha256 dist/skills-index.json'
+        " --notes-file release-notes.md"
     )
     assert isinstance(s5, dict), "release job step 5 must be mapping"
     assert s5.get("name") == "Create GitHub release", "release job step 5 must be Create GitHub release"
@@ -1561,7 +1567,7 @@ def _test_mutants_quality_step_conditions() -> None:
         "tools/validate_skills.py",
         "tools/validate_marketplace.py",
         "tools/tf_module_layout.py",
-        "skills/portfolio-delivery-control/tests",
+        "scripts/verify_bundle_parity.py",
     ):
         bad_if_doc = yaml.safe_load(quality_path.read_text(encoding="utf-8"))
         for s in bad_if_doc["jobs"]["tests"]["steps"]:

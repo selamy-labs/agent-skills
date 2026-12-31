@@ -63,13 +63,9 @@ def latest_semver_tag() -> str | None:
 
 
 def skill_names_at(ref: str) -> set[str]:
-    raw = run_git(["ls-tree", "-r", "--name-only", ref, "skills"], check=False)
-    names: set[str] = set()
-    for path in raw.splitlines():
-        parts = Path(path).parts
-        if len(parts) == 3 and parts[0] == "skills" and parts[2] == "SKILL.md":
-            names.add(parts[1])
-    return names
+    from tools.skill_pins import skill_texts_at_git_ref
+
+    return set(skill_texts_at_git_ref(ROOT, ref).keys())
 
 
 def _commits_since(base: str) -> list[tuple[str, str]]:

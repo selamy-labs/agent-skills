@@ -30,6 +30,17 @@ APM_URL = f"https://github.com/microsoft/apm/releases/download/{APM_VERSION}/{AP
 APM_SHA256 = "1c751e66d5062734eae7b2587e108963dcfe69de12f11a03d3cf2f70c2db562c"
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tools.skill_pins import (  # noqa: E402
+    DEFAULT_REPO,
+    LEGACY_SKILL_SYMLINKS,
+    LOCKFILE_NAME,
+    load_lockfile,
+    materialize_skills,
+)
+
 SCHEMA_DIR = ROOT / "tools" / "schemas" / "agent-plugins-1.0.0"
 PLUGIN_SCHEMA_PATH = SCHEMA_DIR / "plugin.schema.json"
 MCP_SCHEMA_PATH = SCHEMA_DIR / "mcp.schema.json"
@@ -37,7 +48,8 @@ PRIVATE_TERMS_ENV = "APM_PRIVATE_TERMS_FILE"
 RELEASE_TAG_EXPRESSION = "${{ steps.plan.outputs.next_tag }}"
 VERIFY_BUNDLE_VERSION = "v0.0.1"
 RELEASE_BUNDLE_CMD_TEMPLATE = (
-    'python3 -B scripts/build_apm_bundle.py --output-dir dist --version "{version}" --stamp-manifests'
+    'python3 -B scripts/build_apm_bundle.py --output-dir dist --version "{version}"'
+    " --stamp-manifests --materialize-skills"
 )
 
 
@@ -48,7 +60,6 @@ def canonical_bundle_command(version: str = RELEASE_TAG_EXPRESSION) -> str:
 
 _APM_VERSION_LINE_RE = re.compile(r"^(version:\s*).+$", re.MULTILINE)
 _SEMVER_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?\Z")
-LEGACY_SKILL_SYMLINKS = frozenset({"skills/portfolio-delivery-control/references/state-contract.md"})
 _IGNORED_SKILL_DIRS = frozenset({"__pycache__", ".pytest_cache"})
 _IGNORED_SKILL_SUFFIXES = (".pyc", ".pyo")
 
@@ -404,7 +415,21 @@ def scan_bundle_archive_privacy(
         )
 
 
-def _stamp_manifest_files(target_dir: Path, version: str) -> None:
+def _stamp_marketplace_manifest(mp_path: Path, version: str, *, set_local_source: bool) -> None:
+    if not mp_path.is_file():
+        return
+    mp_data = json.loads(mp_path.read_text(encoding="utf-8"))
+    mp_data["version"] = version
+    for entry in mp_data.get("plugins", ()):
+        if not isinstance(entry, dict):
+            continue
+        entry["version"] = version
+        if set_local_source:
+            entry["source"] = "./"
+    mp_path.write_text(json.dumps(mp_data, indent=2) + "\n", encoding="utf-8")
+
+
+def _stamp_manifest_files(target_dir: Path, version: str, *, set_local_source: bool = False) -> None:
     """Stamp exact release version into apm.yml, plugin.json, and marketplace.json."""
     apm_path = target_dir / "apm.yml"
     apm_text = apm_path.read_text(encoding="utf-8")
@@ -419,17 +444,19 @@ def _stamp_manifest_files(target_dir: Path, version: str) -> None:
         plugin_data["version"] = version
         plugin_path.write_text(json.dumps(plugin_data, indent=2) + "\n", encoding="utf-8")
 
-    mp_path = target_dir / ".claude-plugin" / "marketplace.json"
-    if mp_path.is_file():
-        mp_data = json.loads(mp_path.read_text(encoding="utf-8"))
-        mp_data["version"] = version
-        for entry in mp_data.get("plugins", ()):
-            if isinstance(entry, dict):
-                entry["version"] = version
-        mp_path.write_text(json.dumps(mp_data, indent=2) + "\n", encoding="utf-8")
+    _stamp_marketplace_manifest(
+        target_dir / ".claude-plugin" / "marketplace.json",
+        version,
+        set_local_source=set_local_source,
+    )
 
 
-def _verify_marketplace_versions(mp_path: Path, expected_version: str) -> list[str]:
+def _verify_marketplace_versions(
+    mp_path: Path,
+    expected_version: str,
+    *,
+    require_local_source: bool = False,
+) -> list[str]:
     if not mp_path.is_file():
         return []
     mp_data = json.loads(mp_path.read_text(encoding="utf-8"))
@@ -441,10 +468,17 @@ def _verify_marketplace_versions(mp_path: Path, expected_version: str) -> list[s
             errors.append(
                 f"marketplace.json plugins[{idx}].version {entry.get('version')!r} != expected {expected_version!r}"
             )
+        if require_local_source and isinstance(entry, dict) and entry.get("source") != "./":
+            errors.append(f"marketplace.json plugins[{idx}].source {entry.get('source')!r} != './'")
     return errors
 
 
-def _verify_stamped_manifests(repo_root: Path, expected_version: str) -> list[str]:
+def _verify_stamped_manifests(
+    repo_root: Path,
+    expected_version: str,
+    *,
+    require_local_source: bool = False,
+) -> list[str]:
     """Fail closed if plugin.json, apm.yml, or marketplace.json differ from expected_version."""
     errors: list[str] = []
     apm_match = _APM_VERSION_LINE_RE.search((repo_root / "apm.yml").read_text(encoding="utf-8"))
@@ -456,7 +490,13 @@ def _verify_stamped_manifests(repo_root: Path, expected_version: str) -> list[st
     if plugin_data.get("version") != expected_version:
         errors.append(f"plugin.json version {plugin_data.get('version')!r} != expected {expected_version!r}")
 
-    errors.extend(_verify_marketplace_versions(repo_root / ".claude-plugin" / "marketplace.json", expected_version))
+    errors.extend(
+        _verify_marketplace_versions(
+            repo_root / ".claude-plugin" / "marketplace.json",
+            expected_version,
+            require_local_source=require_local_source,
+        )
+    )
     return errors
 
 
@@ -511,6 +551,7 @@ def _validate_bundle_archive(
     repo_root: Path,
     expected_version: str | None = None,
     *,
+    skills_source_root: Path | None = None,
     private_terms_file: Path | None = None,
 ) -> list[str]:
     src_plugin = _load_source_plugin(repo_root)
@@ -526,7 +567,7 @@ def _validate_bundle_archive(
                 continue
             rel = info.filename.split("/", 1)[1] if "/" in info.filename else info.filename
             rel_to_full.setdefault(rel, info.filename)
-        errors.extend(_validate_bundle_source_parity(zf, rel_to_full, repo_root))
+        errors.extend(_validate_bundle_source_parity(zf, rel_to_full, skills_source_root or repo_root))
     errors.extend(
         scan_bundle_archive_privacy(
             bundle,
@@ -552,21 +593,91 @@ def _install_pinned_apm(dest_dir: Path) -> Path:
     return apm_bin
 
 
-def _stage_source_with_version(repo_root: Path, stage_dir: Path, version: str) -> Path:
-    """Create a clean staged copy of package inputs with the release version stamped."""
+def _stage_source_with_version(
+    repo_root: Path,
+    stage_dir: Path,
+    version: str | None,
+    *,
+    allow_on_disk_overlap: bool | None = None,
+) -> Path:
+    """Create a clean staged copy of package inputs with pinned/local skills materialized."""
     stage_dir.mkdir(parents=True, exist_ok=True)
     for rel in ("apm.yml", "plugin.json", "LICENSE", "README.md"):
         src = repo_root / rel
         if src.is_file():
             shutil.copy2(src, stage_dir / rel)
-    shutil.copytree(
-        repo_root / "skills",
-        stage_dir / "skills",
-        symlinks=True,
-        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", ".pytest_cache"),
-    )
-    _stamp_manifest_files(stage_dir, version)
+    if (repo_root / LOCKFILE_NAME).is_file():
+        materialize_skills(repo_root, stage_dir / "skills", allow_on_disk_overlap=allow_on_disk_overlap)
+    elif (repo_root / "skills").is_dir():
+        shutil.copytree(
+            repo_root / "skills",
+            stage_dir / "skills",
+            symlinks=True,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", ".pytest_cache"),
+        )
+    if version is not None:
+        _stamp_manifest_files(stage_dir, version)
     return stage_dir
+
+
+def _build_release_skills_index(repo_root: Path, version: str | None) -> dict[str, Any] | None:
+    """Build machine-readable skills-index.json from skills.lock.json."""
+    lock_doc = load_lockfile(repo_root)
+    if lock_doc is None:
+        return None
+    plugin_data = json.loads((repo_root / "plugin.json").read_text(encoding="utf-8"))
+    skills_out: list[dict[str, Any]] = []
+    tested_count = 0
+    guide_count = 0
+    for entry in lock_doc.get("skills", ()):
+        repo = entry["repo"]
+        commit = entry["commit"]
+        path = entry["path"]
+        kind = entry["kind"]
+        if kind == "wraps a tested script":
+            tested_count += 1
+        else:
+            guide_count += 1
+        skills_out.append(
+            {
+                "name": entry["name"],
+                "description": entry["description"],
+                "author": entry["author"],
+                "repo": repo,
+                "license": entry["license"],
+                "adapted_from": entry.get("adapted_from"),
+                "commit": commit,
+                "short_commit": commit[:7],
+                "commit_url": f"https://github.com/{repo}/commit/{commit}",
+                "skill_url": f"https://github.com/{repo}/blob/{commit}/{path}/SKILL.md",
+                "kind": kind,
+                "content_sha256": entry["content_sha256"],
+                "file_count": len(entry["files"]),
+            }
+        )
+    return {
+        "schema_version": 1,
+        "plugin": plugin_data.get("name", DEFAULT_REPO.split("/")[-1]),
+        "version": version or plugin_data.get("version", "0.0.0-dev"),
+        "counts": {
+            "total": len(skills_out),
+            "pinned": len(skills_out),
+            "local": 0,
+            "wraps_tested_script": tested_count,
+            "written_guide": guide_count,
+        },
+        "skills": skills_out,
+    }
+
+
+def _write_release_index(repo_root: Path, output_dir: Path, normalized_version: str | None) -> None:
+    index_data = _build_release_skills_index(repo_root, normalized_version)
+    if index_data is None:
+        return
+    index_path = output_dir / "skills-index.json"
+    index_path.write_text(json.dumps(index_data, indent=2) + "\n", encoding="utf-8")
+    index_sha_path = output_dir / "skills-index.json.sha256"
+    index_sha_path.write_text(f"{_sha256_file(index_path)}  {index_path.name}\n", encoding="utf-8")
 
 
 def _list_bundle_contents(bundle: Path) -> list[tuple[str, str]]:
@@ -591,19 +702,37 @@ def _prepare_output_dir(output_dir: Path) -> None:
             shutil.rmtree(old)
 
 
-def _apply_optional_stamp(repo_root: Path, normalized_version: str | None, stamp_manifests: bool) -> None:
+def _apply_optional_stamp(
+    repo_root: Path,
+    normalized_version: str | None,
+    stamp_manifests: bool,
+    *,
+    set_local_source: bool = False,
+) -> None:
     if not stamp_manifests:
         return
     if normalized_version is None:
         raise ValueError("--stamp-manifests requires --version")
-    _stamp_manifest_files(repo_root, normalized_version)
-    stamp_errors = _verify_stamped_manifests(repo_root, normalized_version)
+    _stamp_manifest_files(repo_root, normalized_version, set_local_source=set_local_source)
+    stamp_errors = _verify_stamped_manifests(
+        repo_root,
+        normalized_version,
+        require_local_source=set_local_source,
+    )
     if stamp_errors:
         joined = "\n- ".join(stamp_errors)
         raise RuntimeError(f"Manifest version stamping verification failed:\n- {joined}")
 
 
-def _run_apm_pack(repo_root: Path, output_dir: Path, apm_bin: Path | None, normalized_version: str | None) -> Path:
+def _run_apm_pack_and_validate(
+    repo_root: Path,
+    output_dir: Path,
+    apm_bin: Path | None,
+    normalized_version: str | None,
+    *,
+    allow_on_disk_overlap: bool | None = None,
+    private_terms_file: Path | None = None,
+) -> Path:
     resolved_repo_root = repo_root.resolve()
     resolved_output_dir = output_dir.resolve()
     with tempfile.TemporaryDirectory(prefix="apm-release-build-") as tmp_str:
@@ -611,9 +740,15 @@ def _run_apm_pack(repo_root: Path, output_dir: Path, apm_bin: Path | None, norma
         fake_home = tmp / "home"
         fake_home.mkdir()
         binary = apm_bin.resolve() if apm_bin is not None else _install_pinned_apm(tmp / "apm")
+        needs_stage = normalized_version is not None or (resolved_repo_root / LOCKFILE_NAME).is_file()
         pack_dir = (
-            _stage_source_with_version(resolved_repo_root, tmp / "stage", normalized_version)
-            if normalized_version is not None
+            _stage_source_with_version(
+                resolved_repo_root,
+                tmp / "stage",
+                normalized_version,
+                allow_on_disk_overlap=allow_on_disk_overlap,
+            )
+            if needs_stage
             else resolved_repo_root
         )
         env = os.environ.copy()
@@ -625,10 +760,21 @@ def _run_apm_pack(repo_root: Path, output_dir: Path, apm_bin: Path | None, norma
             env=env,
             check=True,
         )
-    archives = sorted(resolved_output_dir.glob("*.zip"))
-    if len(archives) != 1:
-        raise RuntimeError(f"Expected exactly 1 bundle archive in {resolved_output_dir}, found {len(archives)}")
-    return archives[0]
+        archives = sorted(resolved_output_dir.glob("*.zip"))
+        if len(archives) != 1:
+            raise RuntimeError(f"Expected exactly 1 bundle archive in {resolved_output_dir}, found {len(archives)}")
+        bundle = archives[0]
+        validation_errors = _validate_bundle_archive(
+            bundle,
+            resolved_repo_root,
+            expected_version=normalized_version,
+            skills_source_root=pack_dir,
+            private_terms_file=private_terms_file,
+        )
+        if validation_errors:
+            joined = "\n- ".join(validation_errors)
+            raise RuntimeError(f"Agent Plugins 1.0.0 bundle validation failed for {bundle}:\n- {joined}")
+        return bundle
 
 
 def _write_bundle_checksums(bundle: Path) -> tuple[Path, Path, Path]:
@@ -654,26 +800,32 @@ def build_bundle(
     version: str | None = None,
     *,
     stamp_manifests: bool = False,
+    materialize_into_repo: bool = False,
     private_terms_file: Path | None = None,
 ) -> tuple[Path, Path, Path, Path]:
     normalized_version = _normalize_release_version(version) if version is not None else None
     repo_root = repo_root.resolve()
     output_dir = output_dir.resolve()
-    _apply_optional_stamp(repo_root, normalized_version, stamp_manifests)
+    _apply_optional_stamp(
+        repo_root,
+        normalized_version,
+        stamp_manifests,
+        set_local_source=materialize_into_repo,
+    )
+    if materialize_into_repo and (repo_root / LOCKFILE_NAME).is_file():
+        materialize_skills(repo_root, repo_root / "skills", allow_on_disk_overlap=True)
     _prepare_output_dir(output_dir)
 
-    bundle = _run_apm_pack(repo_root, output_dir, apm_bin, normalized_version)
-    validation_errors = _validate_bundle_archive(
-        bundle,
+    bundle = _run_apm_pack_and_validate(
         repo_root,
-        expected_version=normalized_version,
+        output_dir,
+        apm_bin,
+        normalized_version,
+        allow_on_disk_overlap=True if materialize_into_repo else None,
         private_terms_file=private_terms_file,
     )
-    if validation_errors:
-        joined = "\n- ".join(validation_errors)
-        raise RuntimeError(f"Agent Plugins 1.0.0 bundle validation failed for {bundle}:\n- {joined}")
-
     checksum_path, contents_path, contents_list_checksum_path = _write_bundle_checksums(bundle)
+    _write_release_index(repo_root, output_dir, normalized_version)
     return bundle, checksum_path, contents_path, contents_list_checksum_path
 
 
@@ -687,6 +839,11 @@ def main(argv: list[str] | None = None) -> int:
         "--stamp-manifests",
         action="store_true",
         help="Stamp --version into repo plugin.json, apm.yml, and .claude-plugin/marketplace.json before packing",
+    )
+    parser.add_argument(
+        "--materialize-skills",
+        action="store_true",
+        help="Materialize verified pinned skills into repo_root/skills and stamp local marketplace source",
     )
     parser.add_argument(
         "--private-terms-file",
@@ -722,6 +879,7 @@ def main(argv: list[str] | None = None) -> int:
         args.apm_bin,
         args.version,
         stamp_manifests=args.stamp_manifests,
+        materialize_into_repo=args.materialize_skills,
         private_terms_file=args.private_terms_file,
     )
     print(f"Built Agent Plugins 1.0.0 bundle: {bundle}")

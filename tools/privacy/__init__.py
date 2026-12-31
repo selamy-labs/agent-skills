@@ -114,10 +114,18 @@ def findings_for_text(text: str, rel_path: str) -> list[str]:
 
 
 def scan_all(root: Path) -> list[str]:
-    """Scan all text files under root for privacy violations."""
+    """Scan all text files under root (plus materialized pinned skills) for privacy violations."""
+    from tools.skill_pins import LOCKFILE_NAME, ensure_materialized_skills
+
     findings: list[str] = []
     for path in iter_text_files(root):
         text = path.read_text(errors="ignore")
         rel_path = path.relative_to(root).as_posix()
         findings.extend(findings_for_text(text, rel_path))
+    if (root / LOCKFILE_NAME).is_file():
+        mat_skills = ensure_materialized_skills(root)
+        for path in iter_text_files(mat_skills):
+            text = path.read_text(errors="ignore")
+            rel_path = f"skills/{path.relative_to(mat_skills).as_posix()}"
+            findings.extend(findings_for_text(text, rel_path))
     return findings

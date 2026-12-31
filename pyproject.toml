@@ -4,7 +4,7 @@ version = "0.0.0"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "scripts", "skills/portfolio-delivery-control/tests"]
+testpaths = ["tests", "scripts"]
 addopts = "--strict-markers -q --cov-branch"
 
 [tool.coverage.run]

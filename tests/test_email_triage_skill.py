@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-SKILL = Path(__file__).resolve().parents[1] / "skills" / "email-triage" / "SKILL.md"
+from tools.skill_pins import ensure_materialized_skills
+
+SKILL = ensure_materialized_skills(Path(__file__).resolve().parents[1]) / "email-triage" / "SKILL.md"
 
 
 def test_email_triage_skill_centralizes_agent_mail_workflow() -> None:

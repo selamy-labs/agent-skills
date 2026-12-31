@@ -18,14 +18,17 @@ from typing import cast
 
 import pytest
 
+from tools.skill_pins import ensure_materialized_skills
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
+SKILLS_DIR = ensure_materialized_skills(REPO_ROOT)
 TOOLS = ("agy", "codex", "claude", "gemini")
 TMUX = shutil.which("tmux")
 REQUIRE_TMUX = pytest.mark.skipif(TMUX is None, reason="tmux is not installed")
 
 
 def _script(tool: str, name: str) -> Path:
-    return REPO_ROOT / "skills" / f"orchestrate-{tool}" / "scripts" / name
+    return SKILLS_DIR / f"orchestrate-{tool}" / "scripts" / name
 
 
 def _extract_field(text: str, key: str) -> str:

@@ -27,12 +27,21 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Explicit expected version when checking version sync",
     )
+    parser.add_argument(
+        "--check-links",
+        action="store_true",
+        help="Also verify generated README links return HTTP 2xx/3xx over the network",
+    )
     args = parser.parse_args(argv)
 
     if args.write:
         sync_generated_copies(args.repo_root, version=args.version)
 
-    errors = validate_generated_copies(args.repo_root, expected_version=args.expected_version)
+    errors = validate_generated_copies(
+        args.repo_root,
+        expected_version=args.expected_version,
+        check_links=args.check_links,
+    )
     if errors:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)

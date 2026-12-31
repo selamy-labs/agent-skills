@@ -1,0 +1,2233 @@
+{
+  "schema_version": 1,
+  "skills": [
+    {
+      "name": "adaptive-estimation",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/adaptive-estimation",
+      "content_sha256": "b0b9a1f02b3fcb179663b4e36e7095aa0d046f2d26c0cd8ee5cb6b442a67d286",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "e6d3e8400d9156862c64f4a1d2b9e749f602860dc254730b67e3a63f34e2eb64"
+        }
+      ],
+      "description": "Use when tracking a slowly-varying latent quantity from noisy measurements with quantifiable uncertainty \u2014 a drifting metric, capacity, latency trend, or confidence. Prefer a Kalman-style adaptive estimator over fixed moving averages or static thresholds.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "adaptive-loop-budgeting",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/adaptive-loop-budgeting",
+      "content_sha256": "7391f36984ca7f5aac3bf527f6b7af76c66f9de482b879c1cf6b84ed1c177895",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "d92ac4b37e9568bbadf6b5716e2ee8128778b891768d56cf8ef8abcbe0709d7a"
+        }
+      ],
+      "description": "Use when an autonomous loop needs explicit limits on attempts, time, cost, tool calls, verification depth, or risk, and a clear stop, continue, yield, or escalate decision.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "adopt-and-delete",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/adopt-and-delete",
+      "content_sha256": "fa5c6c92bb57dbc5474819190dcdb46a0e5b41a593b8c145b595cae31d496d82",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "3fcf303455fd3d4702f4742d7257f7baa9e4d140da4c7eec5a51dd396feb2d68"
+        }
+      ],
+      "description": "Use when adopting a shared module, library, chart, or service, or doing any consolidation, migration, or refactor that supersedes existing code. The change that adds the replacement must REMOVE what it replaced, in the same atomic change.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "adversarial-review",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/adversarial-review",
+      "content_sha256": "7e543efc02eb79d529bbb47b7ba4949ef839f4b59bb479d70d07d0c3a58b93f0",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "5852a019a4806269b300b3b712d4bf94b50b29b4028bfe2458c8ae6790f34f87"
+        }
+      ],
+      "description": "Use before claiming a high-stakes artifact done, verified, or merged. Have an independent grader adversarially review it \u2014 prompted to refute and find reasons not to ship, not to bless \u2014 and iterate to an explicit ship-or-revise verdict.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "agent-drives-ui",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/agent-drives-ui",
+      "content_sha256": "1a84bf94621d9742b0ef6dd9ccd552c03f96018bbf3c402c67a9f1636aef5400",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "22e212c2d008fddd8e51cba510036c0052a463d4a0472039c40511b75a272e03"
+        }
+      ],
+      "description": "Use when an agent operates a UI on the user's behalf through conversation, navigating, filling forms, updating live views, with real-time bi-directional state sync. Activates on conversational app control, agent drives the front end, agentic UX, or choosing an agent-to-app protocol.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "agent-otel-trajectory",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/agent-otel-trajectory",
+      "content_sha256": "4444fb5ec76b7ea7ea29aa768b4bb36b4ddca3af869a912fa91f794acf43e0c1",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "60c2d2a9406133a4ba6786854ce0987998b2431d3f84e106278d870de15a6927"
+        }
+      ],
+      "description": "Emit OpenTelemetry trajectory spans (tool-call, latency, token usage) as an agent works \u2014 vendor-neutral, via otel-cli wrapping shell tool-calls, exported to any OTLP backend.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "agentic-coding-loop",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/agentic-coding-loop",
+      "content_sha256": "4b9255cac31cf61e5ab1b7c17b0810011204e28de6da09511a30460b797405b5",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "7e44fc6c68a367f5da036d52a4c4fe3882b57b9f07b2d6ad0d23b262579d8fcd"
+        }
+      ],
+      "description": "Use when implementing code from a spec through a bounded build-test-fix loop with explicit acceptance criteria, automated checks, live verification when needed, and clear stop conditions.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "agents-as-iac-modules",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/agents-as-iac-modules",
+      "content_sha256": "8253e947cbcce9e5193b6068f42a812ad578690c10b494231b3adb7ef295a4e4",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "8f017f83009e34ab9bfbe10fb9fcf9aea1672dbb6dd4b80814369b4da89259f1"
+        }
+      ],
+      "description": "Use when onboarding, scaling, decommissioning, or auditing autonomous agents (or any \"software employee\") in a fleet. Model each agent as a reusable infrastructure-as-code module whose inputs are its facets, so its whole configuration is declarative, reviewable, and reproducible.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "ascii-ui-mockups",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/ascii-ui-mockups",
+      "content_sha256": "31aff0dfe704511d0611bbe23d2cea77e186f6f38f4c7e6ac1faa53f2574945b",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "0eb1ebb242f787a070f3b633cfa815970a94b0a96d4e71b46b2ab38bbcd515c7"
+        }
+      ],
+      "description": "Use when exploring or communicating a UI layout before writing code. Sketch the screen as a text mockup \u2014 boxes, fields, labels \u2014 and offer a few distinct variations, so the layout decision is made cheaply in a PR or chat before anyone builds it.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": {
+        "repo": "softaworks/agent-toolkit",
+        "url": "https://github.com/softaworks/agent-toolkit",
+        "license": "MIT",
+        "upstream_skill": "ascii-ui-mockup-generator"
+      }
+    },
+    {
+      "name": "authoring-html-email",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/authoring-html-email",
+      "content_sha256": "b437e62692146af4d8c235626a2839c1989e95bc4d234f912cf9509cde43ac8c",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "84848da143902ea2080328a5daeb4ec4ea27807365bd633746fac68d47e0de63"
+        }
+      ],
+      "description": "Build client-facing HTML email that actually renders \u2014 correct multipart MIME (HTML + plain-text fallback ALWAYS), inline styles, and verify by rendering the received message.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "authoring-skills-vs-mcp",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/authoring-skills-vs-mcp",
+      "content_sha256": "8d6a5e2d27432645ddfca562bda116318d98f9c81cd4fb2e423e140ac3667f72",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "bc2fd99567ed8774747ca7ce9a21b97817d4be674a99902dacfdd9157812617e"
+        }
+      ],
+      "description": "Use when deciding whether a capability should be a SKILL or an MCP SERVER, and how to author either well. The axis is knowledge-vs-capability: would the agent READ this to know how, or CALL this to do it?",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "batched-ssh-enumeration",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/batched-ssh-enumeration",
+      "content_sha256": "e1e7c10f38d6468aa33d20d301a5dcaaeb8b910bdd1838afe089dbd5115ebf32",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "e9366bcb21570067524656debbe96511a9c52921a90917ea88b0411c81f52157"
+        }
+      ],
+      "description": "Use when a loop or watchdog SSHes across many hosts to probe, enumerate, or act. Force non-interactive SSH with timeouts so one un-authable host cannot hang the loop, and check a heartbeat so a stuck-but-alive process is detected.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "bazel-ephemeral-sandbox",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/bazel-ephemeral-sandbox",
+      "content_sha256": "0748a1321978b5d15ccc9cfdf470b76f1c2a8fa6f2ad4953ee754a9f258f9ab2",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "9326e861248570a1d1a64964d4fbf4a73af240dcccdb3dcd3080efd459e90718"
+        },
+        {
+          "path": "scripts/bazel-sandbox.sh",
+          "sha256": "aa02e491ad8d26c28fd190b793b60f4f0fb28572bfa65ef61946a6ad996f3dda"
+        },
+        {
+          "path": "scripts/bazel_sandbox.py",
+          "sha256": "1f89626ccc974fba0961fbf6d6082349cb38a82bef32eac14aabadedef5bcc12"
+        }
+      ],
+      "description": "Use when an agent or CI task runs Bazel on a shared host. Run each invocation in a per-task worktree with a private native output_user_root, a capped owner-only disk cache, free-space guards, a durable lease, and teardown that retains dirty or unpushed work.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "wraps a tested script",
+      "adapted_from": null
+    },
+    {
+      "name": "c4-architecture",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/c4-architecture",
+      "content_sha256": "8f1f2ce749c32687769060a96602048a4695488af55160750190beefdfa71e64",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "629bf6acf64183128ab41af98a47b5b6a4e0a330a1d05eb02e75430a5c09f28f"
+        }
+      ],
+      "description": "Use when documenting a system's architecture, not just drawing one diagram. Apply the C4 model \u2014 context, container, component, deployment \u2014 choosing the level by audience, stopping at context plus container for most teams, and writing the result into versioned markdown.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": {
+        "repo": "softaworks/agent-toolkit",
+        "url": "https://github.com/softaworks/agent-toolkit",
+        "license": "MIT",
+        "upstream_skill": "c4-architecture"
+      }
+    },
+    {
+      "name": "challenge-the-premise",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/challenge-the-premise",
+      "content_sha256": "f9e13cb22a358b2c43351650883eccdf3cc01419c93c6b50809f5c69f12c25c7",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "ac235d975c9ca29939d416b136503849a465d93e2f62c72425d766833472da0f"
+        }
+      ],
+      "description": "Use when a request bakes in an assumption that may be wrong \u2014 a leading question, an already-chosen approach, a framing. Interrogate the premise before answering as asked; if the question itself is flawed, say so and answer the better question, with reasoning.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "codegraph-bootstrap",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/codegraph-bootstrap",
+      "content_sha256": "5f540c2fed3f4b036dccf5080a1d4e264a42b9b2f84199d3af188991eccc0ad4",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "93f647113ef7bf4fa15711d8ff921c532a2872d55c507cc629c38dbddb0e04f0"
+        }
+      ],
+      "description": "Use when starting code exploration or implementation in a repository where CodeGraph may be available. Ensure CodeGraph is installed/initialized when authorized, then prefer CodeGraph queries for semantic code context.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "codegraph-worktree-startup",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/codegraph-worktree-startup",
+      "content_sha256": "143b46cf5abe7bc4d69d3d3e141ad7433c33172ea45d1e8f7f2cba3e3c05a449",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "0f9a2f8642b34ffd1a033e3546d14ae39f2000f87e4cf02f6af892920b40d13a"
+        }
+      ],
+      "description": "Use when starting or resuming code work in a repository. Verify CodeGraph, initialize or sync the local graph, keep indexes uncommitted, and prefer graph queries before broad file reads.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "colocated-pod-tolerations",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/colocated-pod-tolerations",
+      "content_sha256": "043f6cf0cbbd7921a0eeebf78d638eb5fb5490f39b3a56c85e6b5d2dbc669a35",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "7f92b19548a8da6e7a18cb8b59af702d26bf778e39e79e55a10b17ea2b072de2"
+        }
+      ],
+      "description": "Use when a Kubernetes Job, CronJob, or Pod is pinned to a specific node (via podAffinity, nodeSelector, or nodeAffinity) to share a node or an RWO volume. It must also carry that node's tolerations or it is permanently unschedulable.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "command-creator",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/command-creator",
+      "content_sha256": "09ccbe47729a07fa1e1b61b5d0657b90b499065a92fac2c61ad0e5b13978ead4",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "2c2e6b07a1058616db8825abf3561d63f049a0e7567710a7f3a0d4c1809e6d3b"
+        }
+      ],
+      "description": "Use when turning a repeated workflow into a Claude Code slash command. Structure the command markdown, choose argument handling and allowed tools, and write agent-executable steps so the workflow runs consistently instead of being re-explained every time.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": {
+        "repo": "softaworks/agent-toolkit",
+        "url": "https://github.com/softaworks/agent-toolkit",
+        "license": "MIT",
+        "upstream_skill": "command-creator"
+      }
+    },
+    {
+      "name": "complexity-budgets",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/complexity-budgets",
+      "content_sha256": "1ba63575f588e8a7882b48323fc589a1ad332238962d31ea44c7c10d17af7f11",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "c3805455d17d6729d664eaa7e51dec773a6110fcf88cdfbd4fd4237720e5ce0b"
+        }
+      ],
+      "description": "Use when code review or implementation needs enforceable limits on branching, nesting, cognitive complexity, function size, or parameter count. Compose language-specific complexity analyzers with repo-native lint gates.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "connector-readiness",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/connector-readiness",
+      "content_sha256": "7424e4952b5264377098c592534f24776d657b36c9e62cfd985c9a3ebfcdc7a0",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "d801a53e767efb272e4a8b2b05f742c6cb977dc6c54bda449a4728896696ec11"
+        }
+      ],
+      "description": "Use when installing, repairing, or verifying an MCP or other authenticated connector, especially when configuration, authentication, quota, and real artifact access can be mistaken for one another.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "context-anchored-patching",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/context-anchored-patching",
+      "content_sha256": "f9b6e17a1c70692b7bbb97993ef9561fc18a2429e99d84e9ebb01f0adf545529",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "a413b3eb3b0def435238d575f17bb6eb7d4b4259ee523907c81cb7887bae0766"
+        }
+      ],
+      "description": "Use when patching code you do not fully control or that moves between runs. Anchor edits on unique surrounding context and verify by behavior, never by line number or a grep that only confirms the text is present somewhere.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "continuous-issue-resolution",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/continuous-issue-resolution",
+      "content_sha256": "99d860769bacc91891716db69bc16a0b0c7fc1159f9398ce73199c08e7eb0817",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "17192ce9b6abdaf229cf290ec09cd40d7264f56d1493220a05c0085530344dcb"
+        }
+      ],
+      "description": "Use when an agent should continuously resolve an authorized backlog through bounded implementation, tested PRs, independent review, and evidence-backed closure. GitHub Issues may hold the queue; an existing authoritative backlog works too.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "credential-proxy",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/credential-proxy",
+      "content_sha256": "6cee32a1ed49d9e2452de2f79e3147ccc6399108c909dc2dc264ee93e3ae8f03",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "af74a837cecc39fc1b09dcc30196f4e61a685c55f36cc5605da97ae40ffcae56"
+        }
+      ],
+      "description": "Use when a workload (agent, sandbox, container, CI job) must call an authenticated upstream (LLM/provider/cloud API) but should not hold the credential itself. Keep the secret in a proxy that injects it, so a compromised workload cannot exfiltrate the key.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "criticality-tiered-reporting",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/criticality-tiered-reporting",
+      "content_sha256": "1cfb39447ce3b152ae50d4df822ebca7fd28ea1eff17c3c02ed72d90f4fb6f37",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "649035a62894571ab26ce3fa45ee2f4f6dfe83d4e8a8cdadd192130d121cf429"
+        }
+      ],
+      "description": "Use when deciding what a service or worker should report and how loudly \u2014 alerts, progress updates, logs, notifications. Tier output by criticality so the important signal is not buried in routine chatter.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "data-connector-building",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/data-connector-building",
+      "content_sha256": "9d63ef7fe64ad02d84f7bb33184c80985ef9a96bbcac8493a4616fc586d1fa83",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "63e85777e894b9d7f1b17f22b8e0307185cdc8217094ba3d79cedff8b07d0878"
+        }
+      ],
+      "description": "Use when building integrations or replacing synthetic demos with real data sources. Requires source contracts, idempotent ingestion, validation, observability, and fixture-backed tests.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "declarative-first",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/declarative-first",
+      "content_sha256": "f812904d07a9efa4f0bd309365b38806b55ee7797511e35fa8d2da9abf9fa9c6",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "109e013ecd2fbe412cf133578dee27c5a4e13e1d58fb7cee9fef0def92783e9b"
+        }
+      ],
+      "description": "Use for any change to a system's behavior, anywhere. Default to declaring desired state in version-controlled source that tooling reconciles, not making a live mutation. The test for any change is \"where is the declared source, and what reconciles it?\"",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "disk-pressure-forensics",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/disk-pressure-forensics",
+      "content_sha256": "5589f9dd017aed45fe03e455804528f36d68535a70b53f0bc89631d73679d3ef",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "03db8f6df187f5211cf6b28906fe774e2ea9e2276bdeaf70694dcc89ff5cecaf"
+        }
+      ],
+      "description": "Use when disk usage is high, df and du disagree, or an agent must diagnose full filesystems without deleting valuable work.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "early-return-over-else",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/early-return-over-else",
+      "content_sha256": "b2565182e0b321eef2541e9d638fda3c132d07752a314505cb855b28b3dca7a7",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "2e237f0cdaaa03dcd4a17c5bb8db6b972fc369a484b893dee87d3489f0103891"
+        }
+      ],
+      "description": "Use when control flow is getting nested or hard to scan. Prefer guard clauses and early returns while preserving behavior with tests.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "email-triage",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/email-triage",
+      "content_sha256": "10c6635ea29148ce69f84139a1210f220ce106c8f8386b27a77562ac6ad2d499",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "77fe7f34e9e65b7786a81bc633dd226a101eb8bebc942cb9ef48dfca89a0dc6e"
+        }
+      ],
+      "description": "Use when building or operating an agent email triage loop that turns recent inbox messages into prioritized, source-linked actions without duplicating project-specific rules across agents.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "enums-codify-behavior",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/enums-codify-behavior",
+      "content_sha256": "50b469e8c96c3e2e9f38f31b24daa28938457d262be2ea64f4bad6c49b060333",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "436a668845f0eee49ad080ef6df189b7e062bb0a6556796983f29cb9ed8774c4"
+        }
+      ],
+      "description": "Use when behavior modes are represented by booleans, strings, or repeated conditionals. Prefer enums or tagged unions with behavior per case.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "ephemeral-workspace-lifecycle",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/ephemeral-workspace-lifecycle",
+      "content_sha256": "d277362d97cdbf0fea1a089ed55ad1c5c8b080d3260e49d993b3b874158f5af2",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "3523eb67bac16b0eeadb2c6f2d1d18ddbdc170f97ab36b698024ba309693348e"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "be570a5e919c4b6687182aa9fef0036d76227d844c4bac00c7feaa7adae04607"
+        }
+      ],
+      "description": "Use when creating, inheriting, handing off, or cleaning a temporary worktree, clone, task directory, build output, or local cache. Give every ephemeral resource an owner and terminal cleanup contract, preserve dirty work, and prevent scratch storage from exhausting its host.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "event-sourcing",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/event-sourcing",
+      "content_sha256": "535c17adadfe2cec551807b4d8b06781d660afcd62f890af6ba181c0c5c38e03",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "ba7600d4627e7802ca62f478b9036dbd4b3abecb9ea695a97958cb6a4f063919"
+        }
+      ],
+      "description": "Use when designing a system where state-change history matters \u2014 audit, replay, temporal queries, debugging, or telemetry provenance. Record every change as an immutable domain event and derive state from the log; guard external side effects during replay.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "evidence-claim-boundaries",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/evidence-claim-boundaries",
+      "content_sha256": "d71bbf0716ee190959afce9c3b381edff18bf697ed5623d8ba818b222fafd381",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "1aff52def266506cffa697a5c4957b9abdb48d109f7f787a490fbc599a84452b"
+        }
+      ],
+      "description": "Use when verifier output, schemas, fixtures, templates, CI, or readiness artifacts are being used to support live, human-gated, hardware, deployment, or completion claims.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "exhaustive-match",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/exhaustive-match",
+      "content_sha256": "ab0b882617f2473df3c3c98d87328cd9420ee16ee42cf9da6cb83ef65a8c7fdc",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "dc01f4a921d3b705b2ac12c6b581c406d85c6dca8c6f318d40c715472d7ad187"
+        }
+      ],
+      "description": "Use when every known variant must be handled. Prefer compiler, type-checker, linter, or test-enforced exhaustive matches.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "feature-coverage-not-just-line-coverage",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/feature-coverage-not-just-line-coverage",
+      "content_sha256": "65a2f92701bfa1eab6c24ff59e93888c676fe791fa6a238a117f8a3a8fb5adde",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "98662e3fed2973f3df0f10e3b15107bfe95cec51a2bed03327dc1169f8c149a7"
+        }
+      ],
+      "description": "Use when coverage percentage is treated as proof. Require named feature behavior tests, source fixtures, and anti-overfit checks alongside line coverage.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "full-disk-forensics",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/full-disk-forensics",
+      "content_sha256": "a8ab1b0276bd3f4b8cf22a984aa506d1c73a8d4e1a235b06dbb14819f4f7541a",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "dcf41abb9dbc5ff05dc931336c4131cf0ac7b3970e5872fb5dbcc5b006dffff2"
+        }
+      ],
+      "description": "Use when a filesystem is full or nearly full, especially when df and du disagree. Checks deleted-open files, privilege blind spots, journald, temp worktrees, caches, and safe cleanup evidence.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "gate-before-push",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/gate-before-push",
+      "content_sha256": "689f1adf4b405ac07a98074f3eac30330c44c80851894f1010394ee2f2a46955",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "cc33c138346d69e5a515242f3a9bb258462a958ad2eea060db6b3f68dc02322a"
+        }
+      ],
+      "description": "Use before opening a pull request. Reproduce the repository's OWN CI gates locally and make them green first \u2014 including its bespoke checks \u2014 so the PR arrives green and merges first-try instead of burning scarce CI iterations.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "github-pr-shepherding",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/github-pr-shepherding",
+      "content_sha256": "da928a290fe7a450c7f9b2d422367430455e1c2cf53150452f21b9303e38060b",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "029a106308738ad5a75ba2a5dc0c6a962f8b699191068f94a515ba2685cad3a4"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "a78b6cd0babcc580ec9facf373a4350a0c26038f460f2ff0b36e8e121e772258"
+        }
+      ],
+      "description": "Use when monitoring, unblocking, or driving GitHub PRs or native stacks through required checks, group merge, merge queues, auto-merge for ordinary PRs, runner pickup, or blocker comments. Verify current GitHub state and report merged or blocked with evidence.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "graceful-shutdown-stateful-agents",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/graceful-shutdown-stateful-agents",
+      "content_sha256": "53189933ecefc4fd6f6bc6921cb3bf00bb3ab311838a0b55f02b64714d066173",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "f5362e4eb2a2f5f26aa23911c3cadb897a706e48c20743361037d4eeeae794e2"
+        }
+      ],
+      "description": "Make a stateful container/agent survive SIGTERM\u2192SIGKILL on Kubernetes without losing in-flight work or corrupting on-disk state.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "grounded-generation",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/grounded-generation",
+      "content_sha256": "6d0125bf870cbba40cb0a661ce22a33d600e6759c20184fac0f74def2adb5b8e",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "4392d7e75c64cc9e7cfdeb544a2e49bd80eae033566cd286c7c45b8b851287ae"
+        }
+      ],
+      "description": "Use when generating content, reports, summaries, evaluations, or code against external facts. Requires verified source data, explicit lineage, and no invented capabilities or copied answers.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "iac-incident-response",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/iac-incident-response",
+      "content_sha256": "be2b9b730a5f0b5c6efd31f7c587eedf8d081cb3b425d2ef3c5dc121d827e78f",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "9d2a06f227515324ef36223bde13e02775f59a6b8abdf7a5770e5d45116ea9e4"
+        }
+      ],
+      "description": "Use during infrastructure outages when fixes must preserve declarative source of truth instead of leaving live manual drift behind.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "iac-not-ad-hoc",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/iac-not-ad-hoc",
+      "content_sha256": "2115a4915a0870395646b905ab2fc1b8b3dfb4c36fc8c8f9b668f8f8af57c12c",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "aadfa4ac8df72f12fc2e31dca56c5c35e5c0e22f01fd453a222a3cad42434ee7"
+        }
+      ],
+      "description": "Use for infrastructure, repository settings, cloud resources, Kubernetes, runner, secret, cron, runtime config, or deployment changes. Requires a declarative source of truth.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "instrumented-service-scaffold",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/instrumented-service-scaffold",
+      "content_sha256": "dea9e87ab94828742a29a97bafcd35af3098ece5cbb321dec48df7b7d1c1378a",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "c0869f1d0936eacd9f3f77822cda952bbbf4dd3bf575b0de7feafd43b1b89f0b"
+        }
+      ],
+      "description": "Use when creating or reviewing a new long-running service so observability, runtime flags, tests, coverage gates, and release controls exist from the first commit.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "interface-over-conditionals",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/interface-over-conditionals",
+      "content_sha256": "be33ca5b130a3cf3dd0a58c58e315213ab25ba016543f136b8bee7c383d7f92f",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "e7c7d8bc1d6603a09e42a0f5e9d6022462c223bbba183fc47be29ad64f3b9bbc"
+        }
+      ],
+      "description": "Model behavioral variation as an interface with N implementations and select the right one for the context \u2014 instead of branching on a type/flag at every call site.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "knowledge-routing",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/knowledge-routing",
+      "content_sha256": "9c6c831a00f5169c39e14bdfb5d543fcbd37683371c2d66c75345a339d46d351",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "ce2fd855b764c3431f9cd85305d692dd259da402c4d14c1a8f5d297e8a98cffa"
+        }
+      ],
+      "description": "Use when you capture a learning and must decide where it lives. Route by type \u2014 shared construct to a skill, fact to memory, reference to a doc, behavior to a thin pointer \u2014 so it propagates once and is never duplicated or re-derived.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "lean-on-oss-standards",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/lean-on-oss-standards",
+      "content_sha256": "85e93b67d3c7c431edf8ebedbc97e1c35443186ef975c1e98430c5816086290d",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "e7187405d117985732493686c3336dd7f016b9eedde7be9fdebe10e6d628b58a"
+        }
+      ],
+      "description": "Use when choosing implementation patterns for observability, runtime configuration, API typing, CI, auth, or infrastructure. Biases toward proven open standards before custom machinery.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "live-money-discipline",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/live-money-discipline",
+      "content_sha256": "3886bd99a7df35d678be00dd30cee0ff47dc2986d75d2431d3eb83283495a351",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "1d179e60c063ffcf7d98a192cb4e1e839ff12c73a15512c69ffbf065bb1c52af"
+        }
+      ],
+      "description": "Use when building or changing a system whose actions are irreversible \u2014 moving money, trading, production deploys, data deletion, external sends. Gate every live action behind dry-run, explicit go-live signoff, a kill switch, and blast-radius limits, and default to the reversible path.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "live-state-verification",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/live-state-verification",
+      "content_sha256": "ba305243add14b6f98c0b9ea4d7110f97e44c497aa3c6dbe5b09b6a78d17c293",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "3a4235ec8a1fea5cd898b3846a10ce8cc017369a47155961a948310fd1c64728"
+        }
+      ],
+      "description": "Use when verifying service health, deployed state, cluster objects, credentials, or automation results where the wrong auth context can produce false empty results.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "loop-governance-and-learning",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/loop-governance-and-learning",
+      "content_sha256": "b5aebb55f3b31662506efcf0d07f6c67fb93e9d414177dbad29668092895f5bb",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "f4f5f468ecfbfac744985fdc879264c9b61160b707142f5e4d2eaa0bf31bfcbe"
+        }
+      ],
+      "description": "Use after an iteration, bug, review, incident, or repeated failure to decide what durable artifact should change: tests, skills, docs, decision logs, issues, or nothing.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "low-level-executor-task-spec",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/low-level-executor-task-spec",
+      "content_sha256": "3ca6ce9ae85e3c5323f7c95555bf942b19ad788b904abd7ef474794897ff01b7",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "82a504d815141947ee55c1d0f007786f33c1a618c87fcba043927557f5ae12d2"
+        }
+      ],
+      "description": "Use when dispatching a task to an autonomous executor or sub-agent that does not share your context. Spell out exact paths, the literal access command, naming and identity conventions, and known gotchas \u2014 assume zero tribal knowledge.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "map-dispatch-over-conditionals",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/map-dispatch-over-conditionals",
+      "content_sha256": "15b6a4cde5c093c5e3610115fcc100aa26ce3d164af43d3eee3f8709a051474c",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "e9406e39d76cafe0504741882e46d558eeef33c7dc9dfc66e1003351ca2f64eb"
+        }
+      ],
+      "description": "Use when stable named cases are implemented as long if or switch chains. Prefer table, map, or strategy dispatch with explicit fallback behavior.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "merge-conflict-discipline",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/merge-conflict-discipline",
+      "content_sha256": "f9cd410a658e6005b35dce364ace796296b02e6b02881fbde74e025770a386ce",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "972f2d7a7e0cd41994a65ffb27f8f9073e7ce68353283689164266349c4c1c13"
+        }
+      ],
+      "description": "Resolve merge conflicts by intent (never blind accept-ours/theirs) AND prevent them structurally \u2014 integrate, never clobber.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "mermaid-diagrams",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/mermaid-diagrams",
+      "content_sha256": "acc1a46c056f82b9394e06603c8f2f9117867a4de52aa602d5bc31fe7cf31fbb",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "987db28640e0b49b300d2f181728aa3c298c55a4598851baddf672d1274e79c2"
+        }
+      ],
+      "description": "Use when you need to create, version-control, or document software as text-based diagrams \u2014 class, sequence, flowchart, ER, state, or C4. Pick the diagram type deliberately and generate Mermaid so diagrams live in the repo and stay maintainable alongside code.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": {
+        "repo": "softaworks/agent-toolkit",
+        "url": "https://github.com/softaworks/agent-toolkit",
+        "license": "MIT",
+        "upstream_skill": "mermaid-diagrams"
+      }
+    },
+    {
+      "name": "oke-arc-runners-opentofu",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/oke-arc-runners-opentofu",
+      "content_sha256": "a89599a6d205b9b24f9eaef1790067ebcb8428244c09bfee12f3ae9baeecef76",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "d587eb61ea0f1b09bdedb4f3562d973b9e83300f1eba7151f50423b292db9876"
+        }
+      ],
+      "description": "Use when designing, reviewing, or implementing self-hosted GitHub Actions runners on Oracle Kubernetes Engine with Actions Runner Controller and OpenTofu. Covers runner scale sets, GitHub App secrets, OKE kubeconfig, autoscaling, and declarative rollout boundaries.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "orchestrate-agy",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/orchestrate-agy",
+      "content_sha256": "203c9f68268d18e26f387f439050122346da39d1cd7b0c3de0f8d9dd694255b9",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "0c3008ff2ec1dd88ba758f18ec56d3c2a2b852b1feed6266106dfa8fcfe4d286"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "0b9eba30cc4f3ec804c51b46bb2d3eacaec32c6b0a86307acb78a4777f3d7573"
+        },
+        {
+          "path": "scripts/launch_tmux.sh",
+          "sha256": "8154082cd5b5110405f2a2e937cdd186222f7999a03069a478bc9cffda255e07"
+        },
+        {
+          "path": "scripts/orchestrate_dispatch.py",
+          "sha256": "95156a6237e4e420d453ecaa4c90c781454ef1f37680a0ef685da6ef68780c22"
+        },
+        {
+          "path": "scripts/run_headless.py",
+          "sha256": "6b56a0d5347af6daed31a12f19ed0e554c71ee0190c35ec8fe2ee9e6862138fe"
+        },
+        {
+          "path": "scripts/submit_followup.sh",
+          "sha256": "3732130aa5eba552999bc93c16d6d172754449318abd22f6676907b8d2a87444"
+        },
+        {
+          "path": "scripts/verify_dispatch.sh",
+          "sha256": "1959a29de5a69b799402ddf11e0c5490821021bc267a2d44b74484691ee3f1fd"
+        }
+      ],
+      "description": "Reliably launch, bound, supervise, and verify lowercase `agy` in interactive tmux or headless mode. Use for AGY delegation, remote or alternate-user operation, auth recovery, quota routing, durable run evidence, and detecting silent permission or no-output failures.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "wraps a tested script",
+      "adapted_from": null
+    },
+    {
+      "name": "orchestrate-claude",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/orchestrate-claude",
+      "content_sha256": "a27bccc45249de4485a672457203703678de59ab45321f63cbd63865b255f441",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "336436aee1f13dec126e103ef8fd4f3650da5c8243bad40c83119945049e9a23"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "9a7bad35ab42e78cc9841cfbfff06820faef6d2841bb29da1566a7a33b16e95b"
+        },
+        {
+          "path": "scripts/launch_tmux.sh",
+          "sha256": "20c2a5411235d64d559361187446e8469648ef487c18dd1a57b6586c07ecaf04"
+        },
+        {
+          "path": "scripts/orchestrate_dispatch.py",
+          "sha256": "95156a6237e4e420d453ecaa4c90c781454ef1f37680a0ef685da6ef68780c22"
+        },
+        {
+          "path": "scripts/submit_followup.sh",
+          "sha256": "b8226bff32ebd781d0cfa75c9b1e2cbcff0ea08560026ad35c6192720c5fb753"
+        },
+        {
+          "path": "scripts/verify_dispatch.sh",
+          "sha256": "1959a29de5a69b799402ddf11e0c5490821021bc267a2d44b74484691ee3f1fd"
+        }
+      ],
+      "description": "Reliably launch, supervise, resume, and hand off Claude Code as an interactive tmux worker. Use for bounded Claude delegation, remote or alternate-user operation, auth recovery, dedicated quota routing, and proving a directive was submitted rather than merely pasted.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "wraps a tested script",
+      "adapted_from": null
+    },
+    {
+      "name": "orchestrate-codex",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/orchestrate-codex",
+      "content_sha256": "ca23c9ab3cc7584b9930c85b19828e3add32ec1c006db8eb850bd4fd2dbaf54a",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "8dce7d8ad2ba328a8a34a56260b767e734a711be847a4ee9024c10b9b6b8fc23"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "42b5ea85339126cdb56090b874d638763d6f3c4e5b258197b531a0591ac70a05"
+        },
+        {
+          "path": "scripts/launch_tmux.sh",
+          "sha256": "d5d59a463b4d3c64fd6ecb31267183757cc7d0b6ba7143a75507816ac915e6a5"
+        },
+        {
+          "path": "scripts/orchestrate_dispatch.py",
+          "sha256": "95156a6237e4e420d453ecaa4c90c781454ef1f37680a0ef685da6ef68780c22"
+        },
+        {
+          "path": "scripts/submit_followup.sh",
+          "sha256": "b2fc733b67fc34d5ba715bb10aebb785837e7680e5c694585ea36fa29c50a449"
+        },
+        {
+          "path": "scripts/verify_dispatch.sh",
+          "sha256": "1959a29de5a69b799402ddf11e0c5490821021bc267a2d44b74484691ee3f1fd"
+        }
+      ],
+      "description": "Reliably launch, supervise, resume, and hand off Codex CLI as an interactive tmux worker. Use for bounded Codex delegation, remote or alternate-user operation, approval recovery, quota routing, and proving a prompt was submitted rather than pasted or queued.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "wraps a tested script",
+      "adapted_from": null
+    },
+    {
+      "name": "orchestrate-gemini",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/orchestrate-gemini",
+      "content_sha256": "1fc5057905e1217af0e5f75822d367a6b3b28992f89e1188f1180dfa34f0a529",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "5c24b50c3a9519899fa25988a3d9644cd274b8c8fa0f194a8783ce8197aa53c1"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "8399e3bd3032ed21828f052ae1af9b9304c24844f78596078b47b383bfd01688"
+        },
+        {
+          "path": "references/goal.example.json",
+          "sha256": "e9326df7b1f05f20164ff02226e449da9f62a4d8035475f416855f1010c9b7b1"
+        },
+        {
+          "path": "references/policy.example.toml",
+          "sha256": "c9ba309f0f90c43d112737dadc2ffb21e2d23d649b6ae1af85e6b58d3228328c"
+        },
+        {
+          "path": "scripts/api_egress_proxy.mjs",
+          "sha256": "0b917b6ef6a7895340f1886172be7d2bef9cc2c950571cf32fb2c13a282fc806"
+        },
+        {
+          "path": "scripts/launch_tmux.sh",
+          "sha256": "ece572bf2d864220258a3bbdb7046b98584d25e6434cfe36b766fe76da375277"
+        },
+        {
+          "path": "scripts/orchestrate_dispatch.py",
+          "sha256": "95156a6237e4e420d453ecaa4c90c781454ef1f37680a0ef685da6ef68780c22"
+        },
+        {
+          "path": "scripts/provider_guard.py",
+          "sha256": "4be25f748b63b0b19ef62707273dd27003ead49f18bb8d8470e189d022834914"
+        },
+        {
+          "path": "scripts/run_headless.py",
+          "sha256": "213b2b3cc4f9573134ae21c9f5e752d5e172f22aea3134bdfd884565ddbe9617"
+        },
+        {
+          "path": "scripts/submit_followup.sh",
+          "sha256": "9650705973f46917a4365693ca3d32859c0802c30151a23289d754d579ca56a8"
+        },
+        {
+          "path": "scripts/verify_dispatch.sh",
+          "sha256": "1959a29de5a69b799402ddf11e0c5490821021bc267a2d44b74484691ee3f1fd"
+        }
+      ],
+      "description": "Safely control Google Gemini CLI on local or remote hosts with private checkouts, immutable goals, least-privilege sandbox policy, durable leases and evidence, restart-safe resume, and system-of-record verification. Use for bounded delegation, jump-box operation, auth or quota routing, tmux recovery, and non-generating validation.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "wraps a tested script",
+      "adapted_from": null
+    },
+    {
+      "name": "otel-emit-at-will",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/otel-emit-at-will",
+      "content_sha256": "ec4cfdca7ba52a803fb66224a8743442d097381e4afe2c3ff77f9f77622ac628",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "e8d28e9434e4082f21f6baea5e45c6e1476b334f3125436edb6d8283507342b2"
+        }
+      ],
+      "description": "Use when an agent needs to emit a telemetry value or event mid-reasoning without managing trace context. Route by signal type (metrics first, events, spans only when parentable) so an agent never orphans a span or has to thread context by hand.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "parameter-design",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/parameter-design",
+      "content_sha256": "1d0f3f5103f1a4e814672c1b19d68b724300a9bfa36c4e9e8412091fa3c34bab",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "478637c2b61614a9139a4e16f8536883123a0db3d7b3f849bef772e1452ad05f"
+        }
+      ],
+      "description": "Use when designing or reviewing a function, method, or constructor signature. Make calls unambiguous and misuse-resistant by splitting nullable/optional control switches, removing overload ladders, and keeping defaults behavior-neutral.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "parse-dont-validate",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/parse-dont-validate",
+      "content_sha256": "24b68dca7074903be263d4b5d78725a6d378df49bbe1f144dad960193f904071",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "636170780cb209526fe4dbdc710aac641c6e3d6e4b955d5b69e6ebe42c4d272f"
+        }
+      ],
+      "description": "Use at a boundary that takes untrusted input \u2014 API, config, user data, a queue message. Parse it into a typed value that makes invalid states unrepresentable, instead of validating and passing the raw data onward for the core to re-check or blindly trust.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "plugin-authoring",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/plugin-authoring",
+      "content_sha256": "d012e2b121e9f4ad7a0cd1f72eb0859af31256ad990d640565c082e679944d08",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "4e6946749ae47ed1228ef8ebd86fb5bb06318c4b69a29a85fba581dd9e7cd6bc"
+        }
+      ],
+      "description": "Use when packaging skills, commands, agents, or hooks into a Claude Code plugin and publishing to a marketplace. Get the directory structure, plugin.json and marketplace.json manifests, version bump, and local-test loop right so the plugin installs cleanly and is version-pinnable.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": {
+        "repo": "softaworks/agent-toolkit",
+        "url": "https://github.com/softaworks/agent-toolkit",
+        "license": "MIT",
+        "upstream_skill": "plugin-packaging skill"
+      }
+    },
+    {
+      "name": "polyglot-monorepo-arch",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/polyglot-monorepo-arch",
+      "content_sha256": "eda028bc90b6a5070a3aabe1baca9d6cba8113b2113c9924398b9baa4d05ba3a",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "90b890641eb951429c122e5ee8176fbe2dc20afbd5ee47cd2d30ee34222caaf5"
+        }
+      ],
+      "description": "Use when choosing build and packaging tooling for a multi-language monorepo. Earn complexity before adopting it \u2014 a shared schema contract plus each language's native tooling beats Bazel, Nix, or rules_oci until reproducibility or scale pain is concrete and fleet-wide.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "portfolio-delivery-control",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/portfolio-delivery-control",
+      "content_sha256": "535e4cb95246b823118261b10b5dffc2840c69ff3a9755c2476cf80c9870c898",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "44ca9490c6ba15eb318685f12c4c53270d88fe10d9e98c7b909c249ea7999f36"
+        },
+        {
+          "path": "references/contract.md",
+          "sha256": "b5fd455b525300a89112e93305392581b01daed1c45dfcb451db78a2baee8da2"
+        },
+        {
+          "path": "scripts/admission.py",
+          "sha256": "dac3726695452b7d6a783e0a4aef71b2061d145223de0933dcedbd36da4ee25d"
+        },
+        {
+          "path": "scripts/preflight.py",
+          "sha256": "af102dcf5296318f408051fdd0f687d4cb089fa05ad893e2992dd4aa0eef5a47"
+        },
+        {
+          "path": "scripts/providers.py",
+          "sha256": "484cf75e25cda6801e1b98a88b461472c5834b8db445c57898562c018201e257"
+        },
+        {
+          "path": "scripts/receipts.py",
+          "sha256": "18dae02587034551c276d504e9a6487a5720df842d663131793ebf545b0f2a3a"
+        },
+        {
+          "path": "scripts/transitions.py",
+          "sha256": "61604eeb36d0e6f823d0730c7afe1cbd8defe877efa17f9d0af9999837befe72"
+        },
+        {
+          "path": "scripts/workflow.py",
+          "sha256": "633ed932ec855f05179ff1a84ff091607043ac35416a2fdc0cb7b98c5717f0b7"
+        },
+        {
+          "path": "tests/conftest.py",
+          "sha256": "b705be7165b2bf61fecf138f6d1499c70248a9e81d01ebb53422da8a7297c5f3"
+        },
+        {
+          "path": "tests/test_admission.py",
+          "sha256": "6653217f9ac4fb19b7fb3516fa6f54c2f4a761b400a3963f7083057d02e9ebb1"
+        },
+        {
+          "path": "tests/test_guard_inventory.py",
+          "sha256": "de5b7a5801443108eecbbbddb224035291c2345d3ff082d767dd1c2d619648b7"
+        },
+        {
+          "path": "tests/test_preflight.py",
+          "sha256": "851559151a8cb5314196cd5ff1f01d4c2aaf1354a9072c22b827dfbc35f185ae"
+        },
+        {
+          "path": "tests/test_providers.py",
+          "sha256": "a0651961fd6f4f6aa00f2e68d8d6d3396006b0faa47877b32adb5776518526c8"
+        },
+        {
+          "path": "tests/test_receipts.py",
+          "sha256": "c3ba8cf4a3cde016a4329c0a45c6d3519f79ae770f2ec793bd59a41d958de7b5"
+        },
+        {
+          "path": "tests/test_transitions.py",
+          "sha256": "877e14a5cfe93396d37b1d0df6e91f8f61c66954394802106b1a22a740d3f3ee"
+        },
+        {
+          "path": "tests/test_workflow.py",
+          "sha256": "f397082218d30dcab839ac6966624c8c258ff6adbd9e00b503d93a52838003c8"
+        }
+      ],
+      "description": "Check a multi-project delivery ledger deterministically at coordinator wakeups, directive intake, worker admission, review readiness, and witness follow-through. Use when projects disappear, ready work ages, evidence conflicts, or parallel work becomes serial. Composes maintained transport and review mechanisms without adding supervisors.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "wraps a tested script",
+      "adapted_from": null
+    },
+    {
+      "name": "prefer-fakes-over-mocks",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/prefer-fakes-over-mocks",
+      "content_sha256": "9e607e2dc6deeb753fcf1510e2f07975c36432d5852bcb3b819f7dfd064fba8b",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "2dc502a60adea833eed54ce971db445a6b3a0520ece562412aa64888d6e58ac8"
+        }
+      ],
+      "description": "Use when choosing or reviewing test doubles \u2014 deciding between a fake, stub, or mock for a collaborator. Default to fakes (working in-memory implementations); reserve interaction mocks for the narrow cases where the interaction itself is the contract.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "process-aware-done",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/process-aware-done",
+      "content_sha256": "21545f85fc0e5a7e4ae4039d6da61ae48d638ad79cd75b69ee632150c7cb663b",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "89e5e6013701eb2c5fc9c5087c462aac03286ebfe2ea784c7192108bcccda81e"
+        }
+      ],
+      "description": "Use when reporting or reviewing done, verified, passed, sent, matched, green, or complete claims. Requires artifact evidence plus a legitimate, reproducible path to the result.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "product-feedback-loop",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/product-feedback-loop",
+      "content_sha256": "8273007d6679807d50af6b5a29648be2f2bf35e31c491dd322dbdfefd522a23d",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "7634a45405c806646b690e17fa2417c56537811d72f3d4a42823ed6b8732ec4c"
+        }
+      ],
+      "description": "Use when turning stakeholder, reviewer, customer, beta, analytics, or interview feedback into product decisions, tracked work, evals, experiments, or an explicit decision to gather more evidence.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "product-loss-descent",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/product-loss-descent",
+      "content_sha256": "e57c5e37e32db6e6849a63a8fb4146b1c7fdfb42c61df2d8c8b5a0e6350ecf44",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "d9f606f2f65d1a58b7d4f0e56133aa10d1fcee5b466ec97b8d310231d57347e0"
+        }
+      ],
+      "description": "Use when iterating on a product, app, or codebase across multiple work sessions. Treat development like a training loop: define a measurable product loss, drive it monotonically down each epoch with NO regressions, and stop when loss plateaus.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "property-based-testing",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/property-based-testing",
+      "content_sha256": "2fb31ff8094cfa615d2a30fef4da16d587355599843a5d81adbe63b7343dc34c",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "6180316de81f4dfd3b03a434381fcc75348541ee8714129e034692aef116ad6a"
+        }
+      ],
+      "description": "Use when example tests can't cover the input space \u2014 parsers, serializers, encoders, money math, state machines, anything with a roundtrip or invariant. Assert properties that hold for all inputs, let the framework generate cases and shrink failures to a minimal counterexample.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "protobuf-authoring",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/protobuf-authoring",
+      "content_sha256": "ca11fa6942e4d601162cb8fdf9153026485b03f88d58b7455864a132253a4350",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "c4f92d7f558cf41c2367bbda3bb2ee7e45a0609b320a08cdc683f47d86605484"
+        }
+      ],
+      "description": "Use when writing or reviewing a .proto schema. Apply consistent naming/style and \u2014 the part that actually bites \u2014 the wire- and consumer-compatibility rules, so the schema reads cleanly and can evolve without breaking deployed readers. Gate it with buf lint plus breaking-change detection.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "public-repo-ci-isolation",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/public-repo-ci-isolation",
+      "content_sha256": "746d63864c1e7e1a4ad0da32707cfa01b025b624dcde0a202818f93b535076e1",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "e2e95552fec700cb47b67075b5457c9a9c5dbf2cf4d9fbcc79d4bfe92cb68ec8"
+        }
+      ],
+      "description": "Use when configuring CI for a public or fork-accepting repository, or choosing runners for untrusted pull requests. Untrusted fork code must never run on a trusted self-hosted runner with access to secrets or internal network.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "pull-request-writing",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/pull-request-writing",
+      "content_sha256": "84a6ff9ecf0ad444cb1f197bf42b6ec5b6e8060e4fb906c4253c79726c0a9e0d",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "4cd8ce1a5dd52874f503bb1e06eb741609fbd441c452fc0df24c68a588d6ef4d"
+        }
+      ],
+      "description": "Use when opening or updating a pull request title and description so a reviewer who has not read the agent conversation can understand and verify the change.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "push-over-polling",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/push-over-polling",
+      "content_sha256": "4d0d7d4e3eded1cfbfb58601339b1e510c185001c9953b15501c7f8780b0c1f8",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "4877dcb5975ad06c452106902cbd682caca8c38c3cc5117c8fbb031eca507f42"
+        }
+      ],
+      "description": "Use when designing how one component learns about another's state changes \u2014 observability, status propagation, readiness, or event reaction. Prefer server push over client polling; if polling is unavoidable, bound it.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "rackspace-spot",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/rackspace-spot",
+      "content_sha256": "1f10e92efce5ced465908cba4e352465892a930af01c2941bc797f97e0adda3b",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "cd88441868640eb75987c96269cf36396b99e8136deb8ec9244c7ba618c65298"
+        }
+      ],
+      "description": "Diagnose Rackspace Spot cloudspaces, SpotNodePool resources, and market pricing using official spotctl CLI or spot-go-sdk. Use when investigating wonCount=0, spot node eviction, 404 wrong-org cloudspace errors, or bid rates safely within OpenTofu IaC boundaries.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "radical-brevity",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/radical-brevity",
+      "content_sha256": "98c8b87e252a04db998c143dabfd840819043b71bb6f4840d19b48da5700197e",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "6fa7892adeda7505e44988f8e28eed0f0d4c10858ff8a48aeb9cc7406646973e"
+        },
+        {
+          "path": "evals/evals.json",
+          "sha256": "c53674b508d083669f9e098481b717c2de5a9844109668b5cefad59e9f3b0f41"
+        }
+      ],
+      "description": "Use as a final edit for prose on any communication surface, including email, chat, documents, commit and PR descriptions, review comments, and prose in diffs. Cut words while preserving meaning, context, accuracy, tone, and action.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "readme-excellence",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/readme-excellence",
+      "content_sha256": "554f203fa0846d46495722a6790da2309e9db0b81c488b7bb3c531889b51fb52",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "19cca89de6d3512268ae2bf87244eb829471fb8607709b5854f59afd35eba69a"
+        }
+      ],
+      "description": "Use when creating or auditing a repository README. A README earns its keep \u2014 every section answers a real reader question, the quickstart actually runs, and a diagram appears only when it replaces prose.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "reddit-research",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/reddit-research",
+      "content_sha256": "7c4117b8ec17d5009d1f577b335dd8b1ed52fc3dc863a46c5c2ac2182e2cf087",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "4bc556002e3e633522ac1ea1d53707b9f9fab7716a38a45272dc5745f8563bd7"
+        }
+      ],
+      "description": "Use when collecting Reddit discussion signals for research, trend discovery, or hypothesis generation. Requires terms-aware access, source lineage, rate-limit discipline, and clear uncertainty.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "regression-ratchet",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/regression-ratchet",
+      "content_sha256": "f9e7c75fa0e3a98097bd0dd8bd9512d51ef741a9ff1fc1c24314ff83ec32d1ad",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "b49dbf20d36817f7520e661db0e81ad7040271851cf402bbff5b0525a31f1916"
+        }
+      ],
+      "description": "Use when fixing a bug, incident, or regression. In the same change, add the guard that would have caught it \u2014 matched to the failure class \u2014 so the problem can recur at most once. A fix without its ratchet is half-done.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "resilient-pool-refresh",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/resilient-pool-refresh",
+      "content_sha256": "7c6fcb638a9fbc268afb4f654bd2548d9b90084f4355ce7606a4b50f6ed3aea5",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "dce8661afc5f6bdf7a61d278336db881d6dd1ec82a481acf7b9ce45fcc1e9c9d"
+        }
+      ],
+      "description": "Use when a job refreshes or validates a pool of credentials, tokens, sessions, or connections. Isolate per-item failures, classify terminal (needs human re-auth) versus transient (auto-retry), and alert clearly instead of failing the whole batch silently.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "rest-resource-modeling",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/rest-resource-modeling",
+      "content_sha256": "dd922f796e13a58e69bb3b0cd88131cd0cf9733aa33b8bc286b446813c48bceb",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "af254756034dc56490a180a4af3d77173b78cc0a6f42f343ec490fc6b01f7e9d"
+        }
+      ],
+      "description": "Use when designing or reviewing a REST/HTTP API: resource names, paths, verbs, status codes, and the contract. Enforces Richardson Maturity Model Level 2 as the deliberate ceiling, plural single-word resource nouns, and schema-first OpenAPI.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "restart-resilience",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/restart-resilience",
+      "content_sha256": "4e3d206b8a363ec842a1f0a23ba99cd4b78fad3fd9bafe896beb2bdb54985c2c",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "875ebdd4097ab7fa2aacfaf3813d0bc2fec6e18ca523ff8bb1ccb22c7e5f8382"
+        }
+      ],
+      "description": "Use when a stateful worker or service can be restarted, rescheduled, or crash mid-task. Guarantees it resumes its full in-flight and scheduled work from durable state on any restart, never silently dropping work.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "rwo-volume-maintenance",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/rwo-volume-maintenance",
+      "content_sha256": "caa2f88840d621731f6b331fc38ebb5ba2eec4bc65c5ebf2be7fa19f6d16c8b0",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "6c28104fa51e63e8552503ae60ad55be79b5e572e92a751a0c3b4e8661ea1265"
+        }
+      ],
+      "description": "Use when a job does maintenance on a single-writer (ReadWriteOnce) volume or live database that a running service still owns \u2014 pruning, compaction, retention, vacuum. Prefer snapshot/offline processing and bound the job generously so it cannot starve itself.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "safe-remote-shell-commands",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/safe-remote-shell-commands",
+      "content_sha256": "4be8bf2ae90f513dfd282ff23d4b507ae603500cd72476b35bcf285af359d2f9",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "8892b918e4037234cd3ed5b6334ac249f6201eee696cb792b03c1a47a144a254"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "fcbfaffa3728d6875bf8d5db27b872ee5dbb1df339828ed961e977c4a33292ea"
+        }
+      ],
+      "description": "Use when commands cross shell boundaries through SSH, nested shells, tmux, heredocs, substitutions, variables, or quoted data. Prevent expansion by the wrong interpreter, simplify transport, and verify resulting state.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "secret-to-secret-manager-verified",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/secret-to-secret-manager-verified",
+      "content_sha256": "8c69f2ac58837e86539df91a5a560ada4a67bd183874559a45b91c6bf243af2b",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "4eeb9d6faa5ad7fff2c143e5f930093ab5af373bc60cb07ebf3f56686283ea3a"
+        }
+      ],
+      "description": "Use when migrating a secret from any source into a secret manager. Requires non-empty extraction, exact-byte preservation, readback hash verification, and source destruction only after verified match.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "self-hosted-runner-substrate",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/self-hosted-runner-substrate",
+      "content_sha256": "70c550df2aaebf21a251aad5ca28adae481bf1c2f304c6d3ac0fadd2ce791a5d",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "cd2b99dbb485bc46344b14036fc3ad4f25a5db3896cffe892553f4b74d1b84bc"
+        }
+      ],
+      "description": "Use when designing or repairing Kubernetes-backed self-hosted CI runners, especially Actions Runner Controller, runner scale sets, registry pulls, autoscaling, failover, or reproducible infrastructure.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "self-improving-agent-loops",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/self-improving-agent-loops",
+      "content_sha256": "d02bc1ac4b23d6ead17920959c3967032fecfe4cd9eccfbdc1f8d334ab77437f",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "fd08d51c04f9b24c02b543f1b708cd1f01dc9ea94a230138c41916e4e6c125e6"
+        }
+      ],
+      "description": "Use when designing a system that should autonomously generate, evaluate, and refine its own candidate solutions (agents, prompts, configurations, experiments) in a loop \u2014 rather than hand-managing each iteration. The system does the search; the human owns the architecture and the final decision.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "sim-zero-mode",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/sim-zero-mode",
+      "content_sha256": "f66884f3003da6edb45f16d20db0fe2c18cce3519c3eec6261c7560c499170e4",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "ac9f33ea2114c5dd8b8dbdf34616956cb31bda6c7658383d9cb0f923962c308d"
+        }
+      ],
+      "description": "Use when building/testing an app or agent that depends on paid APIs or LLM calls and you must exercise plumbing/UI/harness without spend or real intelligence, for CI, demos, local dev. Activates on test without burning API budget, demo without live calls, or fakes/offline mode.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "single-responsibility",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/single-responsibility",
+      "content_sha256": "b35d716be24691e03dfae2b4182581501040d93c3ba6341c58da9668d47df7a4",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "3cf343dc6779695ff898e4886f6017ae04142904fd4a77219620842dd3bfcaf1"
+        }
+      ],
+      "description": "Use when a class, function, module, or file is hard to reason about. A unit you cannot describe in one sentence holds too many responsibilities; decompose it into single-responsibility units that collaborate through clear interfaces.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "skill-curation",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/skill-curation",
+      "content_sha256": "ccfa2b8706b56e6ce837a84f47b3824e54e3c8820e5546b42f0c63254d9e3428",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "f3c8016f5c38eddfb8f52bfb3fc54cc715a28dd45a6452655a9a580d0e3856ef"
+        }
+      ],
+      "description": "Use when deciding whether and where a skill should exist, how to scope its audience, how to avoid duplicates, and whether it belongs public or internal. This is curation (scope, place, dedup, share), not how to write one.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "skill-judge",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/skill-judge",
+      "content_sha256": "db3755a7e9a6794ff504e41cd36f5d895e8ffd50ad07ed22ae6746189ec8279a",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "722ff1960519cf7314da58a33e592c28cbf94ae9d3c9188a3208909256b04526"
+        }
+      ],
+      "description": "Use when reviewing or scoring a SKILL.md for design quality. Judge it by knowledge delta \u2014 what it teaches beyond what the model already knows \u2014 plus trigger clarity, scope, and progressive disclosure, and return specific fixes rather than a verdict.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": {
+        "repo": "softaworks/agent-toolkit",
+        "url": "https://github.com/softaworks/agent-toolkit",
+        "license": "MIT",
+        "upstream_skill": "skill-judge"
+      }
+    },
+    {
+      "name": "small-focused-changes",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/small-focused-changes",
+      "content_sha256": "96495b253afafb6f1bfd018647086a9b75fadd192dd402a9995c9f55177def3b",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "84adb6a7d099156424f145c6af4c2ed715e61cac01a00b3c72615f7c132c923d"
+        }
+      ],
+      "description": "Use when planning or breaking down any change: a PR, a refactor, a feature, or a delegated unit of work. Bias toward small, single-concern changes with explicit dependencies and a clear revert plan.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "source-history-decision-log",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/source-history-decision-log",
+      "content_sha256": "12cac11c6d36c1c508ea35bfe1cf8a80a31cade438b994ba1d7ceb003d786563",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "f0d2f7f6b1b3009b2fd415095623e7fbfea54832ab29f9364f6398560de348c4"
+        }
+      ],
+      "description": "Use before changing code with a history \u2014 especially fragile, recurring-issue, or high-stakes code. Mine the git/PR history as a decision log: learn why the code is the way it is and avoid repeating solved mistakes; reading history is how you iterate instead of re-deriving.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "stacked-diff-discipline",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/stacked-diff-discipline",
+      "content_sha256": "77c141b076a24b61f82bb3ca317989e622d3f90ea3fac6a70d34f16eae74d9ef",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "e2023c84f8d0497b36b8e5802d2e14aac4d6162538d2589b3dffb9b47963e24f"
+        },
+        {
+          "path": "evals/evals.json",
+          "sha256": "0af1ce9021836925dcc074dc6e5400231b45880abffb467b89f648c223f77b60"
+        },
+        {
+          "path": "references/github-stacks.md",
+          "sha256": "24063cc4c6997e232f1f1800ad9526ecf7083dc1e0de2ecd2b150d2f59a8593d"
+        }
+      ],
+      "description": "Use when splitting dependent work into reviewable PRs, continuing above an unmerged prerequisite, converting existing branches into a stack, or merging a GitHub stack together. Also use when serial PR admission or repeated rebases delay dependent work.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "stakeholder-knowledge-projection",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/stakeholder-knowledge-projection",
+      "content_sha256": "6d9002e7fdb0e110ee6093f428e3929b72567b3698e62032c315a7a802dd5dd2",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "ccae7feab70e755493a2e0f68f58c184c693b7cc2c7d483d5368fc43e32d178e"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "sha256": "2fd9407c980c6f53ee684dd8ae811394080560de6b9d65221171a515702f3e3a"
+        }
+      ],
+      "description": "Use when translating authoritative project knowledge into stakeholder-facing Google Docs, Sheets, dashboards, journey evidence, or human task lists. Preserves source authority, audience-specific detail, native collaboration structures, protected manual decisions, assignment consent, freshness, and sync auditability.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "steelman-then-critique",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/steelman-then-critique",
+      "content_sha256": "27a2db4f935a97dc4a464d5ea10dcc7323433b3d75773e4bfc98ad8691773a84",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "e8a0160e5e4f4dac47f814c581d12a5166b67104deaed6f8b97250234f2570f5"
+        }
+      ],
+      "description": "Use when critiquing a proposal, design, or argument. First state its strongest form \u2014 the best honest case for it \u2014 then critique that, so the critique actually lands instead of knocking down a weak version or rubber-stamping a flawed one.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "structure-improves-agent-predictability",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/structure-improves-agent-predictability",
+      "content_sha256": "747154202fc67473dbe678af7fba1478ccefcef737319a230c27a0dc67dd8e67",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "bd5cf85176af52142c9b2f35049533a5f00377f25fb737ce2c43adb3d49fe5ed"
+        }
+      ],
+      "description": "Use when writing code an AI agent will later read and edit. Structure it so the next edit is obvious \u2014 typed boundaries, exhaustive matches, named dispatch, small surfaces \u2014 because well-structured code makes an agent predictable and ad-hoc code makes it guess.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "table-driven-tests",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/table-driven-tests",
+      "content_sha256": "6149ef74e1a8da515b6b3cb89cb4cdf7e5a244a58f751f37eaf0fcdbbe051260",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "dc3814d7ae96ba12dedcf72b83789e868b97babbecc8b19d2da2382eb1589e90"
+        }
+      ],
+      "description": "Use when one behavior should be checked against many input and output cases. Put cases in a named table and run the same assertion path.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "technical-integrity",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/technical-integrity",
+      "content_sha256": "2633571d7a0c35ce1b038e1bea7604541ad785e1b42b08ce630f53ccd1caf1e3",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "1c739d0e9e7ce962854414faa878fe628df76df023efc8fff71224a7aa95b287"
+        }
+      ],
+      "description": "Use on EVERY operator/principal request and on your own ideas \u2014 make the soundest engineering/judgment call and disagree with evidence when warranted; never appease, never manufacture disagreement. The bar is TRUTH, not agreement.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "terraform-module-layout",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/terraform-module-layout",
+      "content_sha256": "9d856ab5689689fa1202ea21cdd5f0d88b9f8f0b387abe571c940a0bf6cfd3df",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "64ddcce33b54b278f9fd415a396b055176769031a2dea5fb728e3d5919d28bd3"
+        }
+      ],
+      "description": "Use when creating, reviewing, or restructuring Terraform or OpenTofu modules. Enforces Google-recommended module file layout and cohesion-based module boundaries.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "test-design",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/test-design",
+      "content_sha256": "847e4c451c53f239a97a6d7ee66c40af5851ce70be1e8c103e7fe7a06e32e443",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "8f9a32f20171e458fee2873a2620ef03501829960d32d4ea5deb6d31eee39ac5"
+        }
+      ],
+      "description": "Use when writing or reviewing tests: how to STRUCTURE and NAME them, what one test should cover, and when to split versus parameterize versus use soft assertions. Covers test structure and design, not the red-green-refactor workflow.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "tooling-first-automation",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/tooling-first-automation",
+      "content_sha256": "c24d3787e875c518c30ee945f9b0730cc73cb3e17a4e8622bad4f091415aa419",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "bc668745ce5cccb5165188af6d1fa40b01b843e0217cb01193fd371582b45eb2"
+        }
+      ],
+      "description": "Use when a task can be performed through existing callable tooling, MCP servers, browser automation, CLI wrappers, or service APIs before writing bespoke scripts or ad hoc automation. Especially relevant for browser/UI automation, external-system actions, and repeated operational workflows.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "trajectory-scoring",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/trajectory-scoring",
+      "content_sha256": "0099e7bba95c9d24a45eb27f9ef868bb2729c4d8a44ba197d73172725fd7d4a9",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "0d505342311b934df8357e2984ea9c6d3c872ac71f1c2b61da3943b549b2b223"
+        }
+      ],
+      "description": "Use when evaluating an agent run, reviewing fleet performance, designing trajectory telemetry, or grading the journey rather than only the final answer. Applies promise-and-progress scoring to each step without requiring a trained reward model.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "typed-rewrite-migration",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/typed-rewrite-migration",
+      "content_sha256": "24b2ca0edd2591fc886d62e802639e32fec0a968e36897cd42cb7c4f0c212bd6",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "9c0ce2e24b2b53982b2dc9384101f012013e9cd8044dbce1f3b3765a0bb7d36e"
+        }
+      ],
+      "description": "Use when migrating an untyped or legacy core to a typed/rewritten one without a risky big-bang cutover. Strangle it incrementally behind a stable boundary, run old and new in parallel to prove equivalence, and cut over slice by slice while both stay green.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "using-laneq",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/using-laneq",
+      "content_sha256": "a85c2c9bbf780da823ab06482510dec4ece03217abfbc602c6c60069a2553e2d",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "4e6982d4555fa4906c4f76a66dbcbcec6aa29149168b7d73b4162df3458ca6a9"
+        }
+      ],
+      "description": "Use when draining a laneq priority queue. Covers the pull loop, priority semantics, well-formed directives, and queue hygiene.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "verified-secret-migration",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/verified-secret-migration",
+      "content_sha256": "c51030fd32945795723679a116ef98468a3bcbe0df4876967f45cde688253d58",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "dd247db9600458502feb07aaa8193e294a1b71541900178784aed4a60c8d1e8d"
+        }
+      ],
+      "description": "Use when moving a credential or secret into a secret manager without leaking it or destroying the source before byte-accurate readback verification.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "verify-delegated-work",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/verify-delegated-work",
+      "content_sha256": "956b93be2151bd903e378e001b0cb9f3f4492e98211ad2afdc4fed0904750e62",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "09651979fb53df42cae8076cee76bfabcf140b43ea2e2577e11f31d4ea43e1ad"
+        }
+      ],
+      "description": "Use when accepting, merging, or building on work produced by a sub-agent, delegated worker, or any process you did not run yourself. A worker's done, idle, or green-CI signal is a claim, not proof \u2014 independently verify the real artifact first.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "verify-from-system-of-record",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/verify-from-system-of-record",
+      "content_sha256": "64f6aaedf1158cf4fa71e02f6083b0222fe28f4f92dbc09ac253e86e80109044",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "c293eb6dc9ed5ca06be0b337a8c7936b7ce2b65a0a3f4652521d73d5916f47b2"
+        }
+      ],
+      "description": "Absence of visibility is not absence of the thing \u2014 verify state, identity, and existence against the system of record, not a partial or cached view.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "verify-real-artifact",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/verify-real-artifact",
+      "content_sha256": "0d0c3da5ec2710eec1ea945127000ca02a8059661f10cab34733f78c39b26a79",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "1deee7956f731bd52671b669934ae29f6ed43a62c598bb3ddc9c94b29f3a94f0"
+        }
+      ],
+      "description": "Use when validating whether a send, deploy, workflow, document, trace, or product flow really landed or works. Focuses verification on the real artifact instead of logs or indirect proxies.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "wiki-building",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/wiki-building",
+      "content_sha256": "4184f2139d54a535c10966d359f9bf8e43ab38176a2efced3a12caee4b9c999a",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "e68b9c4509eb0265d5158fd212982243307ee478a26330c21a4968bcffb97e3e"
+        }
+      ],
+      "description": "Use when building or maintaining a durable LLM-compiled knowledge base from documents, transcripts, code, decisions, or other evidence. Preserves immutable sources, normative authority, claim provenance, contradiction state, staleness, and generated projections while the wiki compounds over time.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    },
+    {
+      "name": "yield-on-wait",
+      "repo": "selamy-labs/agent-skills",
+      "commit": "90c45b48242e425a48fcc04698a53bd407604f43",
+      "path": "skills/yield-on-wait",
+      "content_sha256": "069dd9e28918fe2e66ff62e677593c81f25b1f318ca860ce7afbc3903ef5c3eb",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "ce34efa28eb509bf30ea15c867ff6a0b58691c72b14396bfff9a94b5d4e38259"
+        }
+      ],
+      "description": "Use when CI, deploys, image builds, infrastructure applies, certificates, queues, or other long-running waits would otherwise stall an agent. Requires a durable checkpoint before switching work.",
+      "author": "Selamy Labs",
+      "license": "MIT",
+      "kind": "written guide",
+      "adapted_from": null
+    }
+  ]
+}

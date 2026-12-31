@@ -26,7 +26,13 @@ RELEASE_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "release.yaml"
 
 
 def _make_valid_verify_job() -> dict[str, Any]:
-    scanner_runs = "# Scanners\n\n" + "\n".join(f"python3 -B scripts/{s}" for s in REQUIRED_RELEASE_SCANNERS)
+    scanner_lines = [
+        f"python3 -B scripts/{s} --check --check-links"
+        if s == "sync_generated_copies.py"
+        else f"python3 -B scripts/{s}"
+        for s in REQUIRED_RELEASE_SCANNERS
+    ]
+    scanner_runs = "# Scanners\n\n" + "\n".join(scanner_lines)
     return {
         "runs-on": "ubuntu-latest",
         "steps": [
@@ -603,8 +609,8 @@ def _make_valid_release_job() -> dict[str, Any]:
                 "run": (
                     'git config user.name "github-actions[bot]"\n'
                     'git config user.email "41898282+github-actions[bot]@users.noreply.github.com"\n'
-                    "git add apm.yml plugin.json .claude-plugin/marketplace.json\n"
-                    'git commit -m "chore(release): stamp ${{ steps.plan.outputs.next_tag }}"\n'
+                    "git add apm.yml plugin.json .claude-plugin/marketplace.json skills\n"
+                    'git commit -m "chore(release): build ${{ steps.plan.outputs.next_tag }}"\n'
                     'git tag -a "${{ steps.plan.outputs.next_tag }}" -F release-notes.md\n'
                     'git push origin "${{ steps.plan.outputs.next_tag }}"\n'
                 ),
@@ -615,7 +621,7 @@ def _make_valid_release_job() -> dict[str, Any]:
                 "env": {"GH_TOKEN": "${{ github.token }}"},
                 "run": (
                     'gh release create "${{ steps.plan.outputs.next_tag }}" '
-                    "dist/*.zip dist/*.sha256 --notes-file release-notes.md"
+                    "dist/*.zip dist/*.sha256 dist/skills-index.json --notes-file release-notes.md"
                 ),
             },
         ],
@@ -786,7 +792,7 @@ def test_validate_release_step_2_3_4_errors() -> None:
             "if": "steps.plan.outputs.release_needed == 'true'",
             "run": (
                 'gh release create "${{ steps.plan.outputs.next_tag }}" '
-                "dist/*.zip dist/*.sha256 --notes-file release-notes.md"
+                "dist/*.zip dist/*.sha256 dist/skills-index.json --notes-file release-notes.md"
             ),
             "env": {"GH_TOKEN": "stolen", "EXTRA": "1"},
         },

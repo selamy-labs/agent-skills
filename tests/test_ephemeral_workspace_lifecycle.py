@@ -5,11 +5,14 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from tools.skill_pins import ensure_materialized_skills
+
 ROOT = Path(__file__).resolve().parents[1]
+SKILLS_DIR = ensure_materialized_skills(ROOT)
 
 
 def read_skill(name: str) -> str:
-    return (ROOT / "skills" / name / "SKILL.md").read_text()
+    return (SKILLS_DIR / name / "SKILL.md").read_text()
 
 
 def section(text: str, heading: str) -> str:

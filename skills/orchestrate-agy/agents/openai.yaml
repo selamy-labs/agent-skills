@@ -1,4 +1,0 @@
-interface:
-  display_name: "Orchestrate AGY"
-  short_description: "Run AGY in bounded interactive or headless sessions"
-  default_prompt: "Use $orchestrate-agy to run and verify a bounded AGY worker."

@@ -10,13 +10,23 @@
   "plugins": [
     {
       "name": "selamy-agent-skills",
-      "source": "./",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/selamy-labs/agent-skills.git",
+        "ref": "v0.83.0",
+        "sha": "aaf425b3f30bc7a42e00c95a5eeb162805f58ad1"
+      },
       "version": "0.0.0-dev",
       "description": "Reusable public SKILL.md workflows for AI coding and operations agents."
     },
     {
       "name": "selamy-skills",
-      "source": "./",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/selamy-labs/agent-skills.git",
+        "ref": "v0.83.0",
+        "sha": "aaf425b3f30bc7a42e00c95a5eeb162805f58ad1"
+      },
       "version": "0.0.0-dev",
       "description": "Deprecated compatibility alias for selamy-agent-skills (skills only). Scheduled for removal in v1.0.0 (no earlier than 2027-03-31) once existing consumers pin a release tag or migrate to selamy-agent-skills."
     }

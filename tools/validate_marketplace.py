@@ -20,6 +20,7 @@ try:
         validate_plugin_manifest_file,
     )
     from tools.generated_copies import validate_generated_copies
+    from tools.skill_pins import COMMIT_SHA_RE, LOCKFILE_NAME, is_public_github_repo
     from tools.validate_skills import (
         ALLOWED_JOB_LEVEL_KEYS,
         ALLOWED_USES_ACTIONS,
@@ -46,6 +47,7 @@ except ModuleNotFoundError:
         validate_plugin_manifest_file,
     )
     from tools.generated_copies import validate_generated_copies
+    from tools.skill_pins import COMMIT_SHA_RE, LOCKFILE_NAME, is_public_github_repo
     from tools.validate_skills import (
         ALLOWED_JOB_LEVEL_KEYS,
         ALLOWED_USES_ACTIONS,
@@ -85,6 +87,8 @@ REQUIRED_RELEASE_SCANNERS = (
     "security_scan.py",
     "test_security_scan.py",
     "check_apm_public_sources.py",
+    "sync_generated_copies.py",
+    "verify_bundle_parity.py",
     "public_api_stability.py",
     "test_pr_workflow_cancellation.py",
     "test_semantic_release.py",
@@ -93,11 +97,12 @@ REQUIRED_RELEASE_SCANNERS = (
 CANONICAL_RELEASE_SCANNER_COMMANDS: dict[tuple[str, ...], str] = {
     cmd: scanner
     for scanner in REQUIRED_RELEASE_SCANNERS
+    for extra in ((("--check", "--check-links"),) if scanner == "sync_generated_copies.py" else ((),))
     for cmd in (
-        ("python", f"scripts/{scanner}"),
-        ("python3", f"scripts/{scanner}"),
-        ("python", "-B", f"scripts/{scanner}"),
-        ("python3", "-B", f"scripts/{scanner}"),
+        ("python", f"scripts/{scanner}", *extra),
+        ("python3", f"scripts/{scanner}", *extra),
+        ("python", "-B", f"scripts/{scanner}", *extra),
+        ("python3", "-B", f"scripts/{scanner}", *extra),
     )
 }
 
@@ -168,16 +173,47 @@ def _load_optional_yaml_dict(path: Path) -> dict[str, Any] | None:
 # selamy-agent-skills. Scheduled for removal in v1.0.0 (no earlier than
 # 2027-03-31).
 LEGACY_COMPAT_PLUGIN_ALIASES: frozenset[str] = frozenset({"selamy-skills"})
+_GH_GIT_URL_RE = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\.git\Z")
+_SEMVER_TAG_RE = re.compile(r"^v\d+\.\d+\.\d+\Z")
 
 
-def _validate_compat_alias_entry(entry: dict[str, Any], idx: int) -> list[str]:
+def _validate_pinned_url_source(source: Any, label: str) -> list[str]:
+    if not isinstance(source, dict) or source.get("source") != "url":
+        return [
+            f"{label} must use a pinned release-tag 'url' source object when skills/ is absent "
+            "(source './' loads 0 skills on slim main)"
+        ]
+    errors: list[str] = []
+    url = source.get("url")
+    match = _GH_GIT_URL_RE.fullmatch(url) if isinstance(url, str) else None
+    if match is None or not is_public_github_repo(match.group(1)):
+        errors.append(f"{label}.url must be a public https://github.com/<owner>/<repo>.git URL")
+    ref = source.get("ref")
+    if not isinstance(ref, str) or not _SEMVER_TAG_RE.fullmatch(ref):
+        errors.append(f"{label}.ref must pin a semver release tag (e.g. 'v0.83.0')")
+    sha = source.get("sha")
+    if not isinstance(sha, str) or not COMMIT_SHA_RE.fullmatch(sha):
+        errors.append(f"{label}.sha must pin a full 40-char lowercase hex commit SHA")
+    return errors
+
+
+def _validate_compat_alias_entry(
+    entry: dict[str, Any],
+    idx: int,
+    canonical_source: Any,
+    *,
+    slim_main: bool,
+) -> list[str]:
     errors: list[str] = []
     name = entry.get("name")
-    if entry.get("source") != "./":
-        errors.append(
-            f"marketplace.json compatibility alias {name!r} (plugins[{idx}]) must share source './' "
-            "(no duplicate skills tree)"
+    expected_source = canonical_source if slim_main else "./"
+    if entry.get("source") != expected_source:
+        detail = (
+            "must share the canonical plugin's pinned release-tag source"
+            if slim_main
+            else "must share source './' (no duplicate skills tree)"
         )
+        errors.append(f"marketplace.json compatibility alias {name!r} (plugins[{idx}]) {detail}")
     desc = entry.get("description")
     if not isinstance(desc, str) or "deprecated" not in desc.lower():
         errors.append(
@@ -187,16 +223,29 @@ def _validate_compat_alias_entry(entry: dict[str, Any], idx: int) -> list[str]:
     return errors
 
 
-def _collect_compat_alias_errors(entries: list[dict[str, Any]], plugin_name: str) -> list[str]:
+def _collect_compat_alias_errors(
+    entries: list[dict[str, Any]],
+    plugin_name: str,
+    *,
+    slim_main: bool,
+) -> list[str]:
+    canonical_source = next((e.get("source") for e in entries if e.get("name") == plugin_name), None)
     errors: list[str] = []
     for idx, entry in enumerate(entries):
         name = entry.get("name")
+        if slim_main:
+            errors.extend(_validate_pinned_url_source(entry.get("source"), f"marketplace.json plugins[{idx}].source"))
         if name != plugin_name and name in LEGACY_COMPAT_PLUGIN_ALIASES:
-            errors.extend(_validate_compat_alias_entry(entry, idx))
+            errors.extend(_validate_compat_alias_entry(entry, idx, canonical_source, slim_main=slim_main))
     return errors
 
 
-def _check_marketplace_plugin_names(plugins: list[Any], plugin_name: str) -> list[str]:
+def _check_marketplace_plugin_names(
+    plugins: list[Any],
+    plugin_name: str,
+    *,
+    slim_main: bool = False,
+) -> list[str]:
     entries = [p for p in plugins if isinstance(p, dict)]
     mp_names = [p.get("name") for p in entries]
     if len(mp_names) != len(set(mp_names)):
@@ -204,7 +253,7 @@ def _check_marketplace_plugin_names(plugins: list[Any], plugin_name: str) -> lis
     allowed = LEGACY_COMPAT_PLUGIN_ALIASES | {plugin_name}
     if plugin_name not in mp_names or not set(mp_names).issubset(allowed):
         return [f"marketplace.json plugins {mp_names!r} must match root plugin.json name {plugin_name!r}"]
-    return _collect_compat_alias_errors(entries, plugin_name)
+    return _collect_compat_alias_errors(entries, plugin_name, slim_main=slim_main)
 
 
 def _check_manifest_name_alignment(root: Path) -> list[str]:
@@ -216,7 +265,8 @@ def _check_manifest_name_alignment(root: Path) -> list[str]:
     plugins = mp_data.get("plugins")
     if not isinstance(plugin_name, str) or not isinstance(plugins, list) or not plugins:
         return []
-    errors = _check_marketplace_plugin_names(plugins, plugin_name)
+    slim_main = (root / LOCKFILE_NAME).is_file() and not (root / "skills").is_dir()
+    errors = _check_marketplace_plugin_names(plugins, plugin_name, slim_main=slim_main)
     apm_data = _load_optional_yaml_dict(root / "apm.yml")
     if apm_data is not None and apm_data.get("name") != plugin_name:
         errors.append(f"apm.yml name {apm_data.get('name')!r} must match root plugin.json name {plugin_name!r}")
@@ -351,13 +401,14 @@ CANONICAL_VERIFY_BUNDLE_CMD: str = canonical_bundle_command(VERIFY_BUNDLE_VERSIO
 CANONICAL_TAG_CMD_LINES: tuple[str, ...] = (
     'git config user.name "github-actions[bot]"',
     'git config user.email "41898282+github-actions[bot]@users.noreply.github.com"',
-    "git add apm.yml plugin.json .claude-plugin/marketplace.json",
-    'git commit -m "chore(release): stamp ${{ steps.plan.outputs.next_tag }}"',
+    "git add apm.yml plugin.json .claude-plugin/marketplace.json skills",
+    'git commit -m "chore(release): build ${{ steps.plan.outputs.next_tag }}"',
     'git tag -a "${{ steps.plan.outputs.next_tag }}" -F release-notes.md',
     'git push origin "${{ steps.plan.outputs.next_tag }}"',
 )
 CANONICAL_RELEASE_CMD: str = (
-    'gh release create "${{ steps.plan.outputs.next_tag }}" dist/*.zip dist/*.sha256 --notes-file release-notes.md'
+    'gh release create "${{ steps.plan.outputs.next_tag }}" dist/*.zip dist/*.sha256 dist/skills-index.json'
+    " --notes-file release-notes.md"
 )
 
 

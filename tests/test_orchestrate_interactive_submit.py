@@ -33,8 +33,10 @@ from tools.orchestrate_dispatch import (
     normalize_lines,
     segment_capture,
 )
+from tools.skill_pins import ensure_materialized_skills
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+SKILLS_DIR = ensure_materialized_skills(REPO_ROOT)
 TOOLS = ("agy", "claude", "codex", "gemini")
 TMUX = shutil.which("tmux")
 REQUIRE_TMUX = pytest.mark.skipif(TMUX is None, reason="tmux is not installed")
@@ -387,7 +389,7 @@ def _run_live_pty_scenario(
         }
         if allow_queued:
             submit_env["ORCHESTRATION_ALLOW_QUEUED"] = "1"
-        script = script_override or (REPO_ROOT / f"skills/orchestrate-{tool}/scripts/submit_followup.sh")
+        script = script_override or (SKILLS_DIR / f"orchestrate-{tool}/scripts/submit_followup.sh")
         res = subprocess.run(
             [str(script), session, str(followup)],
             env=submit_env,
@@ -1628,7 +1630,7 @@ class TestReviewerRegressionsAndOverrides:
     def test_bundled_dispatch_helper_matches_canonical_sha256(self, tool: str) -> None:
         # Arrange
         canonical = hashlib.sha256((REPO_ROOT / "tools/orchestrate_dispatch.py").read_bytes()).hexdigest()
-        bundled_path = REPO_ROOT / f"skills/orchestrate-{tool}/scripts/orchestrate_dispatch.py"
+        bundled_path = SKILLS_DIR / f"orchestrate-{tool}/scripts/orchestrate_dispatch.py"
 
         # Act
         bundled = hashlib.sha256(bundled_path.read_bytes()).hexdigest()
@@ -5857,7 +5859,7 @@ class TestNativeTmuxPtyIntegration:
     def test_standalone_copied_skill_dir_outside_repo_submits_cleanly(self, tmp_path: Path) -> None:
         # Arrange
         standalone_skill = tmp_path / "standalone" / "orchestrate-codex"
-        shutil.copytree(REPO_ROOT / "skills/orchestrate-codex", standalone_skill)
+        shutil.copytree(SKILLS_DIR / "orchestrate-codex", standalone_skill)
         standalone_script = standalone_skill / "scripts/submit_followup.sh"
 
         # Act
@@ -5880,7 +5882,7 @@ def _run_invalid_dispatch_id_probe(tmp_path: Path, bad_id: str) -> subprocess.Co
         subprocess.run(
             [TMUX or "tmux", "-f", "/dev/null", "new-session", "-d", "-s", session, "sleep 5"], env=env, check=True
         )
-        script = REPO_ROOT / "skills/orchestrate-codex/scripts/submit_followup.sh"
+        script = SKILLS_DIR / "orchestrate-codex/scripts/submit_followup.sh"
         return subprocess.run(
             [str(script), session, str(followup)], env=env, capture_output=True, text=True, check=False
         )
@@ -5936,7 +5938,7 @@ class TestHarnessAndWrapperContracts:
         post = tmp_path / "post.txt"
         pre.write_text("› \n", encoding="utf-8")
         post.write_text("› \n", encoding="utf-8")
-        script = REPO_ROOT / "skills/orchestrate-codex/scripts/verify_dispatch.sh"
+        script = SKILLS_DIR / "orchestrate-codex/scripts/verify_dispatch.sh"
 
         # Act
         res = subprocess.run(
@@ -5978,7 +5980,7 @@ def _run_failed_paste_cleanup(tmp_path: Path) -> tuple[str, str, list[Path]]:
             env=env,
             check=True,
         )
-        script = REPO_ROOT / "skills/orchestrate-codex/scripts/submit_followup.sh"
+        script = SKILLS_DIR / "orchestrate-codex/scripts/submit_followup.sh"
         subprocess.run([str(script), session, str(followup)], env=env, capture_output=True, text=True, check=False)
         buffers = subprocess.run(
             [real_tmux, "-f", "/dev/null", "list-buffers"], env=env, capture_output=True, text=True, check=False
@@ -6030,7 +6032,7 @@ def _run_sigterm_during_paste(tmp_path: Path) -> SigtermOutcome:
         "TMPDIR": str(run_tmp),
         "ORCHESTRATION_DISPATCH_ID": "sigterm-001",
     }
-    script = REPO_ROOT / "skills/orchestrate-codex/scripts/submit_followup.sh"
+    script = SKILLS_DIR / "orchestrate-codex/scripts/submit_followup.sh"
     proc = subprocess.Popen(
         [str(script), "fake-session", str(followup)],
         env=env,
@@ -6125,7 +6127,7 @@ class TestTrapAndRecoveryContracts:
         s_m, a_m, e_m = markers_for_id(did)
         (tmp_path / "-pre.txt").write_text("› \n", encoding="utf-8")
         (tmp_path / "-post.txt").write_text(f"{s_m} ok {e_m}\n{a_m}\n• Working\n› \n", encoding="utf-8")
-        script = REPO_ROOT / "skills/orchestrate-codex/scripts/verify_dispatch.sh"
+        script = SKILLS_DIR / "orchestrate-codex/scripts/verify_dispatch.sh"
 
         # Act
         res = subprocess.run(
@@ -6143,7 +6145,7 @@ class TestTrapAndRecoveryContracts:
     def verify_usage_exit2_outcome(self, tmp_path_factory: pytest.TempPathFactory) -> tuple[int, int]:
         tmp_path = tmp_path_factory.mktemp("vexit2")
         skill_dir = tmp_path / "skill" / "orchestrate-codex"
-        shutil.copytree(REPO_ROOT / "skills/orchestrate-codex", skill_dir)
+        shutil.copytree(SKILLS_DIR / "orchestrate-codex", skill_dir)
         (skill_dir / "scripts/verify_dispatch.sh").write_text("#!/usr/bin/env bash\necho bad >&2\nexit 2\n")
         (skill_dir / "scripts/verify_dispatch.sh").chmod(0o755)
         did = "vexit2-001"
@@ -6229,7 +6231,7 @@ class TestTrapAndRecoveryContracts:
     def test_after_second_enter_late_submitted_exits_zero(self, tmp_path: Path) -> None:
         # Arrange
         standalone_skill = tmp_path / "skill" / "orchestrate-codex"
-        shutil.copytree(REPO_ROOT / "skills/orchestrate-codex", standalone_skill)
+        shutil.copytree(SKILLS_DIR / "orchestrate-codex", standalone_skill)
         did = "late-sub-001"
         state_file = tmp_path / "phase.txt"
         state_file.write_text("pre", encoding="utf-8")
@@ -6308,7 +6310,7 @@ class TestTrapAndRecoveryContracts:
         shim.chmod(0o755)
         pre = tmp_path / "pre.txt"
         pre.write_text("› \n", encoding="utf-8")
-        script = REPO_ROOT / "skills/orchestrate-codex/scripts/verify_dispatch.sh"
+        script = SKILLS_DIR / "orchestrate-codex/scripts/verify_dispatch.sh"
         env = os.environ | {"PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"}
 
         # Act
@@ -6333,7 +6335,7 @@ class TestTrapAndRecoveryContracts:
         pre = tmp_path / "pre.txt"
         pre.write_text("› \n", encoding="utf-8")
         ev_dir = tmp_path / "never-created-evidence"
-        script = REPO_ROOT / "skills/orchestrate-codex/scripts/verify_dispatch.sh"
+        script = SKILLS_DIR / "orchestrate-codex/scripts/verify_dispatch.sh"
         env = os.environ | {
             "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
             "ORCHESTRATION_VERIFY_DIR": str(ev_dir),

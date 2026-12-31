@@ -16,9 +16,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from tools.skill_pins import ensure_materialized_skills
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
-RUNNER = REPO_ROOT / "skills" / "orchestrate-gemini" / "scripts" / "run_headless.py"
-PROVIDER_GUARD = REPO_ROOT / "skills" / "orchestrate-gemini" / "scripts" / "provider_guard.py"
+SKILLS_DIR = ensure_materialized_skills(REPO_ROOT)
+RUNNER = SKILLS_DIR / "orchestrate-gemini" / "scripts" / "run_headless.py"
+PROVIDER_GUARD = SKILLS_DIR / "orchestrate-gemini" / "scripts" / "provider_guard.py"
 
 
 def _run(command: list[str], cwd: Path) -> str:

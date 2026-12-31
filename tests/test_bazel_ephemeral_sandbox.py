@@ -30,8 +30,10 @@ from typing import Any
 
 import pytest
 
+from tools.skill_pins import ensure_materialized_skills
+
 ROOT = Path(__file__).resolve().parents[1]
-SKILL = ROOT / "skills" / "bazel-ephemeral-sandbox"
+SKILL = ensure_materialized_skills(ROOT) / "bazel-ephemeral-sandbox"
 SCRIPT = SKILL / "scripts" / "bazel-sandbox.sh"
 MODULE = SKILL / "scripts" / "bazel_sandbox.py"
 GIT = shutil.which("git") or "git"
@@ -2249,7 +2251,7 @@ def test_process_that_stops_exiting_and_holds_the_root_is_not_ignored(
     monkeypatch.setattr(module, "group_exiting", lambda pid: next(exiting, False))
     monkeypatch.setattr(module, "references", lambda pid, target: next(answers, True))
     monkeypatch.setattr(module, "pid_state", lambda pid: module.Probe.ALIVE)
-    monkeypatch.setattr(module, "related", lambda pid, sessions, ancestors: True)
+    monkeypatch.setattr(module, "related", lambda pid, _sessions, ancestors: True)
     # Act
     found, unknown = module.holders("/some/target", frozenset({777}))
     # Assert
@@ -2354,7 +2356,7 @@ def test_process_gone_before_it_is_counted_is_skipped(
     monkeypatch.setattr(module, "PROC", proc)
     monkeypatch.setattr(module, "references", lambda pid, target: None)
     monkeypatch.setattr(module, "pid_state", lambda pid: next(states, module.Probe.GONE))
-    monkeypatch.setattr(module, "related", lambda pid, sessions, ancestors: True)
+    monkeypatch.setattr(module, "related", lambda pid, _sessions, ancestors: True)
     monkeypatch.setattr(module, "settle", lambda pid, target, deadline: None)
     # Act
     found, unknown = module.holders("/some/target", frozenset({777}))
@@ -2365,7 +2367,7 @@ def test_process_gone_before_it_is_counted_is_skipped(
 def test_ancestry_walk_restarts_when_a_parent_vanishes(module: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange: pid's parent 42 exits mid-walk; re-read, pid has been reparented to init.
     stats = iter([["S", "42"] + ["0"] * 18, module.Probe.GONE, ["S", "1"] + ["0"] * 18])
-    monkeypatch.setattr(module, "stat_fields", lambda pid, tid=None: next(stats))
+    monkeypatch.setattr(module, "stat_fields", lambda pid, _tid=None: next(stats))
     monkeypatch.setattr(module, "pid_state", lambda pid: module.Probe.ALIVE)
     # Act
     result = module.descends_from(FAKE_PID, frozenset({4242}))
@@ -2802,7 +2804,7 @@ def test_gc_exits_75_when_unlink_fails_above_cap(
     module: ModuleType, cached: Sandbox, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Arrange
-    monkeypatch.setattr(module, "_unlink_beneath", lambda cfd, parts, dev: False)
+    monkeypatch.setattr(module, "_unlink_beneath", lambda _cfd, parts, _dev: False)
     record = module.AuditRecord(mode="gc")
     env = {**cached.env, "BAZEL_SANDBOX_DISK_CACHE_MAX": "1"}
     (cached.root / "disk-cache" / "cas").mkdir(parents=True, exist_ok=True)
@@ -2958,7 +2960,7 @@ def test_reap_claimed_adds_pid_file_server_before_holder_scan(
     monkeypatch.setattr(module, "pid_session", lambda pid: 999 if pid == FAKE_PID else None)
     monkeypatch.setattr(module, "handle_references", lambda pid, target: pid == FAKE_PID)
 
-    def _fake_holders(target: str, sessions: frozenset[int], ancestors: frozenset[int]) -> tuple[list[int], list[int]]:
+    def _fake_holders(target: str, _sessions: frozenset[int], ancestors: frozenset[int]) -> tuple[list[int], list[int]]:
         seen_ancestors.append(ancestors)
         return ([FAKE_PID], [FAKE_PID + 1] if FAKE_PID in ancestors else [])
 

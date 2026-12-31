@@ -69,11 +69,13 @@ jobs:
           python3 -B scripts/security_scan.py
           python3 -B scripts/test_security_scan.py
           python3 -B scripts/check_apm_public_sources.py
+          python3 -B scripts/sync_generated_copies.py --check --check-links
+          python3 -B scripts/verify_bundle_parity.py
           python3 -B scripts/public_api_stability.py
           python3 -B scripts/test_pr_workflow_cancellation.py
           python3 -B scripts/test_semantic_release.py
       - name: Verify real APM bundle build
-        run: python3 -B scripts/build_apm_bundle.py --output-dir dist --version "v0.0.1" --stamp-manifests
+        run: python3 -B scripts/build_apm_bundle.py --output-dir dist --version "v0.0.1" --stamp-manifests --materialize-skills
       - name: Enforce Release Gate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -105,18 +107,18 @@ jobs:
         run: python scripts/semantic_release.py --notes-file release-notes.md
       - name: Build APM bundle
         if: steps.plan.outputs.release_needed == 'true'
-        run: python3 -B scripts/build_apm_bundle.py --output-dir dist --version "${{ steps.plan.outputs.next_tag }}" --stamp-manifests
+        run: python3 -B scripts/build_apm_bundle.py --output-dir dist --version "${{ steps.plan.outputs.next_tag }}" --stamp-manifests --materialize-skills
       - name: Create tag
         if: steps.plan.outputs.release_needed == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add apm.yml plugin.json .claude-plugin/marketplace.json
-          git commit -m "chore(release): stamp ${{ steps.plan.outputs.next_tag }}"
+          git add apm.yml plugin.json .claude-plugin/marketplace.json skills
+          git commit -m "chore(release): build ${{ steps.plan.outputs.next_tag }}"
           git tag -a "${{ steps.plan.outputs.next_tag }}" -F release-notes.md
           git push origin "${{ steps.plan.outputs.next_tag }}"
       - name: Create GitHub release
         if: steps.plan.outputs.release_needed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ steps.plan.outputs.next_tag }}" dist/*.zip dist/*.sha256 --notes-file release-notes.md
+        run: gh release create "${{ steps.plan.outputs.next_tag }}" dist/*.zip dist/*.sha256 dist/skills-index.json --notes-file release-notes.md

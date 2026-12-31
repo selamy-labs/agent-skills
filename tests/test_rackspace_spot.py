@@ -14,7 +14,10 @@ from typing import Any
 
 import pytest
 
+from tools.skill_pins import ensure_materialized_skills
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
+SKILLS_DIR = ensure_materialized_skills(REPO_ROOT)
 
 _SHELL_CASES: tuple[tuple[str, bool], ...] = (
     ("dash", False),
@@ -184,7 +187,7 @@ class TestRackspaceSpotSkill:
 
     @pytest.fixture
     def skill_path(self) -> Path:
-        path = REPO_ROOT / "skills" / "rackspace-spot" / "SKILL.md"
+        path = SKILLS_DIR / "rackspace-spot" / "SKILL.md"
         assert path.is_file(), f"Missing skill file at {path}"
         return path
 

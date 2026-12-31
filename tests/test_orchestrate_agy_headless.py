@@ -15,8 +15,11 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
+from tools.skill_pins import ensure_materialized_skills
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
-RUNNER = REPO_ROOT / "skills" / "orchestrate-agy" / "scripts" / "run_headless.py"
+SKILLS_DIR = ensure_materialized_skills(REPO_ROOT)
+RUNNER = SKILLS_DIR / "orchestrate-agy" / "scripts" / "run_headless.py"
 
 
 def _make_fake_agy(tmp_path: Path) -> Path:
@@ -1194,7 +1197,7 @@ def test_runner_allows_explicitly_acknowledged_permission_bypass(tmp_path: Path)
 
 
 def test_skill_documents_the_headless_control_contract() -> None:
-    skill = (REPO_ROOT / "skills" / "orchestrate-agy" / "SKILL.md").read_text().lower()
+    skill = (SKILLS_DIR / "orchestrate-agy" / "SKILL.md").read_text().lower()
     required_guidance = (
         "run_headless.py",
         "headless `plan`",

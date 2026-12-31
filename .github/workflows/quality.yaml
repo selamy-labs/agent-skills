@@ -37,6 +37,8 @@ jobs:
         run: python scripts/test_security_scan.py
       - name: Validate APM manifest public-source policy
         run: python scripts/check_apm_public_sources.py
+      - name: Check generated README catalog and links
+        run: python scripts/sync_generated_copies.py --check --check-links
       - name: Check public API stability
         run: python scripts/public_api_stability.py
       - name: Test PR workflow cancellation
@@ -83,8 +85,8 @@ jobs:
         run: python tools/validate_marketplace.py
       - name: Self-test terraform module layout
         run: python tools/tf_module_layout.py --self-test
-      - name: Test portfolio delivery control
-        run: python -m unittest discover -s skills/portfolio-delivery-control/tests -v
+      - name: Verify Bundle A vs Bundle B parity
+        run: python scripts/verify_bundle_parity.py
       - name: Run tests with coverage
         env:
           COVERAGE_SESSION_ID: ${{ github.run_id }}-${{ github.run_attempt }}

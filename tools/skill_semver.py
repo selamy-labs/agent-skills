@@ -158,22 +158,14 @@ def _run_git(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
 
 
 def classify_git_skill_changes(repo_root: Path, base_ref: str, head_ref: str = "HEAD") -> SkillChangeSummary:
-    """Classify SKILL.md changes between base_ref and head_ref using git diff without rename collapsing."""
-    diff = _run_git(["diff", "--no-renames", "--name-only", base_ref, head_ref, "--", "skills"], cwd=repo_root)
-    if diff.returncode != 0:
-        raise RuntimeError(diff.stderr.strip() or diff.stdout.strip() or f"git diff failed for {base_ref}..{head_ref}")
+    """Classify SKILL.md changes between base_ref and head_ref across local skills/ and skills.lock.json."""
+    from tools.skill_pins import skill_texts_at_git_ref
 
-    base_skills: dict[str, str] = {}
-    head_skills: dict[str, str] = {}
-    for relpath in diff.stdout.splitlines():
-        parts = Path(relpath).parts
-        if len(parts) != 3 or parts[0] != "skills" or parts[2] != "SKILL.md":
-            continue
-        name = parts[1]
-        b_blob = _run_git(["show", f"{base_ref}:{relpath}"], cwd=repo_root)
-        if b_blob.returncode == 0:
-            base_skills[name] = b_blob.stdout
-        h_blob = _run_git(["show", f"{head_ref}:{relpath}"], cwd=repo_root)
-        if h_blob.returncode == 0:
-            head_skills[name] = h_blob.stdout
+    for ref in (base_ref, head_ref):
+        verify = _run_git(["rev-parse", "--verify", f"{ref}^{{commit}}"], cwd=repo_root)
+        if verify.returncode != 0:
+            raise RuntimeError(verify.stderr.strip() or verify.stdout.strip() or f"invalid git ref: {ref}")
+
+    base_skills = skill_texts_at_git_ref(repo_root, base_ref)
+    head_skills = skill_texts_at_git_ref(repo_root, head_ref)
     return classify_skill_changes(base_skills, head_skills)

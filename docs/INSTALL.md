@@ -12,15 +12,18 @@ separately until all supported clients read Agent Plugins `mcp.json`.
 
 ## Release bundle and checksums
 
-Each GitHub release uses pinned Microsoft APM (`v1.0.2`) to build a
-deterministic **Agent Plugins 1.0.0** `.zip` archive (`apm pack --format
-agent-plugin --archive`), validated against the published 1.0.0 schema, and
-attaches:
+Each GitHub release materializes the pinned skills from `skills.lock.json`
+(verifying every full commit hash and per-file SHA-256 content hash), uses
+pinned Microsoft APM (`v1.0.2`) to build a deterministic **Agent Plugins
+1.0.0** `.zip` archive (`apm pack --format agent-plugin --archive`), tags a
+self-contained built release commit containing the materialized `skills/` tree
+(never merged back to slim `main`), and attaches:
 
 - `selamy-agent-skills-<version>.zip`
 - `selamy-agent-skills-<version>.zip.sha256` (archive checksum)
 - `selamy-agent-skills-<version>.contents.sha256` (sorted per-file hashes)
 - `selamy-agent-skills-<version>.contents-list.sha256` (content-list checksum)
+- `skills-index.json` and `skills-index.json.sha256` (machine-readable pin index)
 
 APM is used for manifest pinning (`apm.yml`) and release packing; clients
 install with their own native commands below.
@@ -74,8 +77,9 @@ For reproducible pinned workloads, declare a release tag `ref` in
 ### Deprecated compatibility alias (`selamy-skills`)
 
 `.claude-plugin/marketplace.json` temporarily retains a compatibility entry
-named `selamy-skills` pointing at the same repository root (`"./"`, skills
-only, no duplicate `skills/` copy) alongside `selamy-agent-skills`. Existing
+named `selamy-skills` sharing the exact same source as `selamy-agent-skills`
+(pointing to the latest published built release tag on slim `main`, and `"./"`
+on tagged release commits — skills only, no duplicate `skills/` copy). Existing
 Claude Code configurations that enable `selamy-skills@selamy-labs` without a
 pinned tag continue loading the same skill catalog unchanged across the
 transition.
@@ -99,7 +103,7 @@ codex plugin add selamy-agent-skills@selamy-labs
 
 ### Antigravity
 
-Install from an unpacked release bundle directory (or local checkout):
+Install from an unpacked release bundle directory (or a tagged release checkout):
 
 ```bash
 agy plugin validate ./selamy-agent-skills-<version>
