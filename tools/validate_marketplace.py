@@ -244,15 +244,16 @@ def validate_marketplace_files(repo_root: Path | None = None) -> list[str]:
     return errors
 
 
-def _has_working_directory(step: dict[str, Any]) -> bool:
-    return "working-directory" in step or "working_directory" in step
+def _has_working_directory(step: dict[str, Any] | None) -> bool:
+    return step is not None and ("working-directory" in step or "working_directory" in step)
 
 
 def _record_scanner_line(
     line: str,
-    step: dict[str, Any],
     found_scanners: set[str],
     errors: list[str],
+    *,
+    step: dict[str, Any] | None = None,
 ) -> None:
     line_errs = check_banned_prefixes_and_operators(line)
     if line_errs:
@@ -274,11 +275,17 @@ def _record_scanner_line(
         found_scanners.add(scanner)
 
 
-def _scan_step_for_scanners(step: dict[str, Any], run_cmd: str, found_scanners: set[str], errors: list[str]) -> None:
+def _scan_step_for_scanners(
+    run_cmd: str,
+    found_scanners: set[str],
+    errors: list[str],
+    *,
+    step: dict[str, Any] | None = None,
+) -> None:
     for raw_line in run_cmd.splitlines():
         line = raw_line.strip()
         if line and not line.startswith("#"):
-            _record_scanner_line(line, step, found_scanners, errors)
+            _record_scanner_line(line, found_scanners, errors, step=step)
 
 
 def _check_scanner_step_guards(step: dict[str, Any], job_name: str, errors: list[str]) -> None:
@@ -306,7 +313,7 @@ def validate_release_scanners(job: dict[str, Any], job_name: str) -> list[str]:
         if not run_cmd:
             continue
         _check_scanner_step_guards(step, job_name, errors)
-        _scan_step_for_scanners(step, run_cmd, found_scanners, errors)
+        _scan_step_for_scanners(run_cmd, found_scanners, errors, step=step)
 
     for scanner in REQUIRED_RELEASE_SCANNERS:
         if scanner not in found_scanners:
