@@ -116,6 +116,32 @@ Gemini CLI's extension loader does not yet read Agent Plugins 1.0.0
 gemini skills install ./selamy-agent-skills-<version>/skills --scope user
 ```
 
+## Use the plugin from Bazel
+
+You do not need Bazel for any of the installs above. For Bazel builds, this
+repository is also a module. Its public target `//:plugin` packs the plugin with
+[`rules_apm`](https://github.com/selamy-labs/rules_apm).
+
+Neither module is in the Bazel Central Registry, so your `MODULE.bazel` needs an
+override for both. Pin a commit that contains this repository's `MODULE.bazel`,
+and copy the `rules_apm` override from that file. Commits without a
+release tag pack the plugin as version `0.0.0-dev`.
+
+```starlark
+bazel_dep(name = "selamy_agent_skills")
+git_override(
+    module_name = "selamy_agent_skills",
+    commit = "<full commit>",
+    remote = "https://github.com/selamy-labs/agent-skills.git",
+)
+```
+
+`@selamy_agent_skills//:plugin` is a `.tar.gz` archive. Its `directory` output
+group is the unpacked plugin, where Bazel marks every file as executable.
+
+GitHub releases still come from `scripts/build_apm_bundle.py`. The `Bazel Bundle`
+workflow fails if the two bundles differ in paths, contents or executable bits.
+
 ## Public-source policy and immutability
 
 CI runs `scripts/check_apm_public_sources.py` on every pull request and

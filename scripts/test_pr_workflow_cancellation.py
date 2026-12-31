@@ -834,7 +834,13 @@ def test_pull_request_workflows_cancel_obsolete_runs() -> None:
         )
         validate_workflow_steps(path.name, doc)
 
-    assert checked == ["diagram-freshness.yml", "quality.yaml", "secret-scan.yml", "vulture-check.yml"]
+    assert checked == [
+        "bazel-bundle.yml",
+        "diagram-freshness.yml",
+        "quality.yaml",
+        "secret-scan.yml",
+        "vulture-check.yml",
+    ]
 
 
 def _validate_release_triggers(triggers: dict[str, Any]) -> None:
