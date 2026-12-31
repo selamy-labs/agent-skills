@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -270,6 +271,17 @@ def _canonical_path_cases() -> list[tuple[str, bool]]:
     return cases
 
 
+def _git(root: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+def _write_files(root: Path, *rel_paths: str) -> None:
+    for rel in rel_paths:
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("content\n", encoding="utf-8")
+
+
 class TestStraySkillFiles:
     @pytest.mark.parametrize(("rel_posix", "expected"), _canonical_path_cases())
     def test_property_canonical_skill_relpath_classification(self, rel_posix: str, expected: bool) -> None:
@@ -286,6 +298,10 @@ class TestStraySkillFiles:
             "docs/examples/Skill.md",
             "tests/fixtures/dist/bad-example/SKILL.md",
             "node_modules/pkg/SKILL.md",
+            ".venv/lib/SKILL.md",
+            "pkg/__pycache__/SKILL.md",
+            ".pytest_cache/SKILL.md",
+            "docs/caf\u00e9/SKILL.md",
             "SKILL.md",
             "skills/SKILL.md",
             "skills/good-skill/nested/SKILL.md",
@@ -303,6 +319,8 @@ class TestStraySkillFiles:
         stray_file = tmp_path / stray_rel
         stray_file.parent.mkdir(parents=True, exist_ok=True)
         stray_file.write_text("---\nname: bad\ndescription: Bad example.\n---\nBody.\n", encoding="utf-8")
+        _git(tmp_path, "init", "-q")
+        _git(tmp_path, "add", "--force", ".")
 
         # Act
         errors, _count = validate_all_skills(tmp_path)
@@ -310,20 +328,36 @@ class TestStraySkillFiles:
         # Assert
         assert any(stray_rel in err and "stray skill file" in err for err in errors)
 
-    def test_find_stray_skill_files_ignores_non_skill_fixtures_and_skipped_dirs(self, tmp_path: Path) -> None:
+    def test_find_stray_skill_files_ignores_tracked_files_that_are_not_stray(self, tmp_path: Path) -> None:
         # Arrange
-        for rel in (
-            "skills/good-skill/SKILL.md",
-            "tests/fixtures/bad-example/fixture.md",
-            ".git/hooks/SKILL.md",
-            ".venv/lib/SKILL.md",
-        ):
-            target = tmp_path / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text("content\n", encoding="utf-8")
+        _write_files(tmp_path, "skills/good-skill/SKILL.md", "tests/fixtures/bad-example/fixture.md")
+        _git(tmp_path, "init", "-q")
+        _git(tmp_path, "add", "--force", ".")
 
         # Act
         stray = find_stray_skill_files(tmp_path)
 
         # Assert
         assert stray == []
+
+    @pytest.mark.parametrize("untracked_rel", ["venv/lib/SKILL.md", ".venv/lib/SKILL.md", "node_modules/pkg/SKILL.md"])
+    def test_find_stray_skill_files_ignores_untracked_file(self, tmp_path: Path, untracked_rel: str) -> None:
+        # Arrange
+        _git(tmp_path, "init", "-q")
+        _write_files(tmp_path, untracked_rel)
+
+        # Act
+        stray = find_stray_skill_files(tmp_path)
+
+        # Assert
+        assert stray == []
+
+    def test_validate_all_skills_fails_when_git_cannot_list_files(self, tmp_path: Path) -> None:
+        # Arrange: a .git file that points nowhere makes git fail wherever tmp_path lies.
+        (tmp_path / ".git").write_text("gitdir: missing\n", encoding="utf-8")
+
+        # Act
+        errors, _count = validate_all_skills(tmp_path)
+
+        # Assert
+        assert any("cannot list tracked files" in err for err in errors)

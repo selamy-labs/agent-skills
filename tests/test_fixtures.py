@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tools.naming import validate_skill
+import pytest
+
+from tools.naming import list_tracked_files, validate_skill
 from tools.privacy import findings_for_text
 from tools.security import findings_for_text as security_findings_for_text
 
@@ -74,6 +76,42 @@ class TestFixtureRejections:
         text = skill_path.read_text()
         rel_path = "tests/fixtures/malicious-skill/fixture.md"
         assert security_findings_for_text(text, rel_path) == []
+
+    @pytest.mark.parametrize(
+        "neighbour_path",
+        [
+            "fixture.md",
+            "tests/fixtures/fixture.md",
+            "tests/fixtures/new-example/fixture.md",
+            "tests/fixtures/malicious-skill/SKILL.md",
+            "tests/fixtures/malicious-skill/other.md",
+            "tests/fixtures/malicious-skill/Fixture.md",
+            "tests/fixtures/malicious-skill/nested/fixture.md",
+            "skills/x/tests/fixtures/malicious-skill/fixture.md",
+        ],
+    )
+    def test_malicious_sample_is_found_beside_its_exempt_path(self, neighbour_path: str) -> None:
+        # Arrange
+        text = (FIXTURES_DIR / "malicious-skill" / "fixture.md").read_text()
+        # Act
+        findings = security_findings_for_text(text, neighbour_path)
+        # Assert
+        assert findings != []
+
+    def test_security_exemption_covers_only_the_known_tracked_files(self) -> None:
+        # Arrange
+        text = (FIXTURES_DIR / "malicious-skill" / "fixture.md").read_text()
+        tracked = list_tracked_files(FIXTURES_DIR.parents[1])
+        # Act
+        exempt = {rel for rel in tracked if not security_findings_for_text(text, rel)}
+        # Assert
+        assert exempt == {
+            "scripts/security_scan.py",
+            "scripts/test_security_scan.py",
+            "tests/fixtures/malicious-skill/fixture.md",
+            "tests/test_security.py",
+            "tools/security/__init__.py",
+        }
 
     def test_no_fixture_is_named_skill_md(self) -> None:
         # Arrange / Act: scan all files under tests/fixtures for any case variant of SKILL.md.

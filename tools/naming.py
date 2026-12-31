@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -20,8 +21,6 @@ RESERVED_TERMS = {
     "workflow",
     "skill",
 }
-# Only directories git never publishes; a skipped tracked directory would hide a discoverable example.
-STRAY_SCAN_SKIP_DIRS = frozenset({".git", ".venv", "__pycache__", ".pytest_cache"})
 
 
 def _clean_frontmatter_value(value: str) -> str:
@@ -157,32 +156,35 @@ def is_canonical_skill_relpath(rel_posix: str) -> bool:
     return len(parts) == 3 and parts[0] == "skills" and bool(parts[1]) and parts[2] == "SKILL.md"
 
 
-def _stray_in_dir(dirpath: Path, filenames: list[str], root: Path) -> list[str]:
-    stray: list[str] = []
-    for filename in sorted(filenames):
-        if filename.lower() != "skill.md":
-            continue
-        rel_posix = (dirpath / filename).relative_to(root).as_posix()
-        if not is_canonical_skill_relpath(rel_posix):
-            stray.append(rel_posix)
-    return stray
+def list_tracked_files(root: Path) -> list[str]:
+    """Return the relative POSIX paths git tracks under root; raise when git cannot list them."""
+    proc = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True)
+    return [os.fsdecode(raw) for raw in proc.stdout.split(b"\0") if raw]
 
 
 def find_stray_skill_files(root: Path) -> list[str]:
-    """Return sorted relative POSIX paths of SKILL.md files (any case) outside skills/<name>/SKILL.md."""
-    stray: list[str] = []
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in STRAY_SCAN_SKIP_DIRS)
-        stray.extend(_stray_in_dir(Path(dirpath), filenames, root))
-    return stray
+    """Return sorted tracked SKILL.md paths (any case) outside skills/<name>/SKILL.md."""
+    return sorted(
+        rel
+        for rel in list_tracked_files(root)
+        if rel.rsplit("/", 1)[-1].lower() == "skill.md" and not is_canonical_skill_relpath(rel)
+    )
+
+
+def _stray_skill_errors(root: Path) -> list[str]:
+    try:
+        stray = find_stray_skill_files(root)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        return [f"{root}: cannot list tracked files to find stray skill files: {exc}"]
+    return [
+        f"{rel}: stray skill file outside skills/<name>/SKILL.md (rename fixtures so tools cannot discover them)"
+        for rel in stray
+    ]
 
 
 def validate_all_skills(root: Path) -> tuple[list[str], int]:
     """Validate all skills under root/skills/ and reject stray SKILL.md files. Returns (errors, count)."""
-    errors: list[str] = [
-        f"{rel}: stray skill file outside skills/<name>/SKILL.md (rename fixtures so tools cannot discover them)"
-        for rel in find_stray_skill_files(root)
-    ]
+    errors = _stray_skill_errors(root)
     skills = sorted((root / "skills").glob("*/SKILL.md"))
     if not skills:
         errors.append("no skills found under skills/*/SKILL.md")
