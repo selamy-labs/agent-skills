@@ -6,3 +6,4 @@ __pycache__/
 coverage.json
 .coverage_session_start
 .venv/
+/bazel-*

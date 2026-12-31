@@ -1,0 +1,24 @@
+load("@rules_apm//apm:defs.bzl", "apm_pack")
+
+# The release still uses scripts/build_apm_bundle.py. CI compares both bundles.
+apm_pack(
+    name = "plugin",
+    srcs = [
+        "LICENSE",
+        "README.md",
+        "plugin.json",
+    ] + glob(
+        ["skills/**"],
+        exclude = [
+            "**/.pytest_cache/**",
+            "**/__pycache__/**",
+            "**/*.pyc",
+            "**/*.pyo",
+            # APM skips symlinks. Bazel would pack this one as a regular file.
+            "skills/portfolio-delivery-control/references/state-contract.md",
+        ],
+    ),
+    lockfile = "tools/apm-bundle.lock.yaml",
+    manifest = "apm.yml",
+    visibility = ["//visibility:public"],
+)

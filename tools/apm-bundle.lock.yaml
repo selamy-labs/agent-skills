@@ -1,0 +1,4 @@
+# rules_apm requires a lockfile. This plugin has no dependencies to lock.
+# There is no apm_version line, so the packed lockfile matches the released one.
+lockfile_version: "1"
+dependencies: []
