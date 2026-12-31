@@ -3,7 +3,7 @@
   "owner": {
     "name": "Selamy Labs"
   },
-  "version": "0.0.0-dev",
+  "version": "0.83.2",
   "metadata": {
     "description": "Selamy Labs public engineering-discipline skills packaged as an Agent Plugins 1.0.0 plugin (skills only)."
   },
@@ -11,13 +11,13 @@
     {
       "name": "selamy-agent-skills",
       "source": "./",
-      "version": "0.0.0-dev",
+      "version": "0.83.2",
       "description": "Reusable public SKILL.md workflows for AI coding and operations agents."
     },
     {
       "name": "selamy-skills",
       "source": "./",
-      "version": "0.0.0-dev",
+      "version": "0.83.2",
       "description": "Deprecated compatibility alias for selamy-agent-skills (skills only). Scheduled for removal in v1.0.0 (no earlier than 2027-03-31) once existing consumers pin a release tag or migrate to selamy-agent-skills."
     }
   ]
