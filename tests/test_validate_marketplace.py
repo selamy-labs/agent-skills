@@ -15,8 +15,12 @@ from tools.validate_marketplace import (
     _check_plugin_entry,
     _validate_marketplace_json,
     _validate_plugin_json,
+    discover_bundle_skills,
     main,
+    validate_installed_skills,
     validate_marketplace_files,
+    validate_marketplace_install_skills,
+    validate_pinned_install_docs,
     validate_release_scanners,
     validate_release_workflow,
 )
@@ -127,6 +131,11 @@ def test_validate_marketplace_files_rejects_legacy_plugin_and_mcp(tmp_path: Path
         '{"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", "name": "p", "version": "1.0.0"}',
         encoding="utf-8",
     )
+    (tmp_path / "skills" / "sample-skill").mkdir(parents=True)
+    (tmp_path / "skills" / "sample-skill" / "SKILL.md").write_text(
+        "---\nname: sample-skill\ndescription: Sample.\n---\n",
+        encoding="utf-8",
+    )
     assert validate_marketplace_files(tmp_path) == []
 
     (tmp_path / ".claude-plugin" / "plugin.json").write_text("{}", encoding="utf-8")
@@ -184,6 +193,11 @@ def test_validate_marketplace_accepts_deprecated_compat_alias_alongside_canonica
                 ],
             }
         ),
+        encoding="utf-8",
+    )
+    (tmp_path / "skills" / "sample-skill").mkdir(parents=True)
+    (tmp_path / "skills" / "sample-skill" / "SKILL.md").write_text(
+        "---\nname: sample-skill\ndescription: Sample.\n---\n",
         encoding="utf-8",
     )
 
@@ -838,3 +852,358 @@ def test_validate_release_workflow_triggers_and_jobs_errors() -> None:
         "release workflow jobs must contain only 'verify' and 'release'" in e
         for e in validate_release_workflow(doc_extra_job)
     )
+
+
+def _seed_minimal_marketplace(root: Path, skill_names: tuple[str, ...] = ()) -> None:
+    import json
+
+    (root / ".claude-plugin").mkdir(parents=True, exist_ok=True)
+    (root / "plugin.json").write_text(
+        json.dumps(
+            {
+                "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+                "name": "selamy-agent-skills",
+                "version": "0.0.0-dev",
+                "description": "Public skills.",
+                "author": {"name": "Selamy Labs"},
+                "license": "MIT",
+            }
+        ),
+        encoding="utf-8",
+    )
+    (root / ".claude-plugin" / "marketplace.json").write_text(
+        json.dumps(
+            {
+                "name": "selamy-labs",
+                "owner": {"name": "Selamy Labs"},
+                "version": "0.0.0-dev",
+                "plugins": [
+                    {
+                        "name": "selamy-agent-skills",
+                        "source": "./",
+                        "version": "0.0.0-dev",
+                        "description": "Public skills.",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    for skill in skill_names:
+        skill_dir = root / "skills" / skill
+        skill_dir.mkdir(parents=True, exist_ok=True)
+        (skill_dir / "SKILL.md").write_text(
+            f"---\nname: {skill}\ndescription: Sample {skill}.\n---\n# {skill}\n",
+            encoding="utf-8",
+        )
+
+
+@pytest.mark.parametrize(
+    "setup_mode",
+    ["missing-skills-dir", "empty-skills-dir", "dir-without-skill-md"],
+)
+def test_validate_marketplace_files_rejects_zero_installable_skills(tmp_path: Path, setup_mode: str) -> None:
+    # Arrange
+    _seed_minimal_marketplace(tmp_path)
+    if setup_mode == "empty-skills-dir":
+        (tmp_path / "skills").mkdir()
+    elif setup_mode == "dir-without-skill-md":
+        (tmp_path / "skills" / "orphan").mkdir(parents=True)
+
+    # Act
+    errors = validate_marketplace_files(tmp_path)
+
+    # Assert
+    assert any("0 skills" in err for err in errors)
+
+
+def _write_bundle_zip(zip_path: Path, skill_names: tuple[str, ...]) -> Path:
+    import zipfile
+
+    with zipfile.ZipFile(zip_path, "w") as zf:
+        zf.writestr("selamy-agent-skills-0.83.1/plugin.json", "{}")
+        zf.writestr("selamy-agent-skills-0.83.1/skills/", "")
+        for name in skill_names:
+            zf.writestr(f"selamy-agent-skills-0.83.1/skills/{name}/SKILL.md", f"---\nname: {name}\n---\n")
+    return zip_path
+
+
+@pytest.mark.parametrize(
+    ("repo_skills", "bundle_skills", "expected_fragment"),
+    [
+        (("alpha", "beta"), ("alpha", "beta", "gamma"), "fewer than bundle (3)"),
+        ((), ("alpha", "beta", "gamma"), "0 skills"),
+        (("alpha", "delta"), ("alpha", "beta"), "missing 1 bundle skill(s)"),
+    ],
+)
+def test_validate_marketplace_files_rejects_fewer_or_missing_skills_vs_zip_bundle(
+    tmp_path: Path,
+    repo_skills: tuple[str, ...],
+    bundle_skills: tuple[str, ...],
+    expected_fragment: str,
+) -> None:
+    # Arrange
+    repo_dir = tmp_path / "repo"
+    _seed_minimal_marketplace(repo_dir, repo_skills)
+    bundle_zip = _write_bundle_zip(tmp_path / "bundle.zip", bundle_skills)
+
+    # Act
+    errors = validate_marketplace_files(repo_dir, bundle_path=bundle_zip)
+
+    # Assert
+    assert any(expected_fragment in err for err in errors)
+
+
+@pytest.mark.parametrize(
+    ("installed_layout", "installed_skills", "expected_fragment"),
+    [
+        ("nested-skills", (), "0 skills"),
+        ("nested-skills", ("alpha",), "fewer than bundle (2)"),
+        ("flat-skills", ("alpha",), "fewer than bundle (2)"),
+        ("missing-dir", (), "0 skills"),
+    ],
+)
+def test_validate_marketplace_install_skills_checks_installed_dir_against_bundle(
+    tmp_path: Path,
+    installed_layout: str,
+    installed_skills: tuple[str, ...],
+    expected_fragment: str,
+) -> None:
+    # Arrange
+    repo_dir = tmp_path / "repo"
+    _seed_minimal_marketplace(repo_dir, ("alpha", "beta"))
+    bundle_dir = tmp_path / "bundle-unpacked"
+    for name in ("alpha", "beta"):
+        (bundle_dir / "skills" / name).mkdir(parents=True, exist_ok=True)
+        (bundle_dir / "skills" / name / "SKILL.md").write_text("---\nname: x\n---\n", encoding="utf-8")
+
+    installed_dir = tmp_path / "installed"
+    if installed_layout == "nested-skills":
+        (installed_dir / "skills").mkdir(parents=True, exist_ok=True)
+        for name in installed_skills:
+            (installed_dir / "skills" / name).mkdir(parents=True, exist_ok=True)
+            (installed_dir / "skills" / name / "SKILL.md").write_text("---\nname: x\n---\n", encoding="utf-8")
+    elif installed_layout == "flat-skills":
+        installed_dir.mkdir(parents=True, exist_ok=True)
+        for name in installed_skills:
+            (installed_dir / name).mkdir(parents=True, exist_ok=True)
+            (installed_dir / name / "SKILL.md").write_text("---\nname: x\n---\n", encoding="utf-8")
+
+    # Act
+    errors = validate_marketplace_install_skills(repo_dir, bundle_path=bundle_dir, installed_dir=installed_dir)
+
+    # Assert
+    assert any(expected_fragment in err for err in errors)
+
+
+def test_validate_marketplace_install_skills_rejects_fewer_than_readme_catalog(tmp_path: Path) -> None:
+    # Arrange
+    _seed_minimal_marketplace(tmp_path, ("alpha",))
+    (tmp_path / "README.md").write_text(
+        "# Repo\n\n"
+        "<!-- BEGIN GENERATED SKILLS CATALOG -->\n"
+        "- `alpha`: First.\n"
+        "- `beta`: Second.\n"
+        "<!-- END GENERATED SKILLS CATALOG -->\n",
+        encoding="utf-8",
+    )
+
+    # Act
+    errors = validate_marketplace_install_skills(tmp_path)
+
+    # Assert
+    assert any("fewer than bundle (2)" in err for err in errors)
+
+
+@pytest.mark.parametrize(
+    ("source_value", "expected_fragment"),
+    [
+        ("../outside", "escapes repository root"),
+        ("./missing-subdir", "source directory does not exist"),
+        ("./subset", "fewer than bundle (2)"),
+    ],
+)
+def test_validate_marketplace_install_skills_rejects_invalid_or_partial_plugin_source(
+    tmp_path: Path,
+    source_value: str,
+    expected_fragment: str,
+) -> None:
+    import json
+
+    # Arrange
+    _seed_minimal_marketplace(tmp_path, ("alpha", "beta"))
+    if source_value == "./subset":
+        (tmp_path / "subset" / "skills" / "alpha").mkdir(parents=True)
+        (tmp_path / "subset" / "skills" / "alpha" / "SKILL.md").write_text("---\nname: alpha\n---\n", encoding="utf-8")
+    mp_path = tmp_path / ".claude-plugin" / "marketplace.json"
+    mp = json.loads(mp_path.read_text(encoding="utf-8"))
+    mp["plugins"][0]["source"] = source_value
+    mp_path.write_text(json.dumps(mp), encoding="utf-8")
+
+    # Act
+    errors = validate_marketplace_install_skills(tmp_path)
+
+    # Assert
+    assert any(expected_fragment in err for err in errors)
+
+
+@pytest.mark.parametrize(
+    ("bundle_kind", "expected_fragment"),
+    [
+        ("missing", "Missing bundle path"),
+        ("corrupt-zip", "Invalid bundle zip archive"),
+        ("empty-zip", "contains 0 skills"),
+        ("empty-dir", "contains 0 skills"),
+    ],
+)
+def test_discover_bundle_skills_rejects_invalid_or_empty_bundles(
+    tmp_path: Path,
+    bundle_kind: str,
+    expected_fragment: str,
+) -> None:
+    # Arrange
+    target = tmp_path / "bundle-target"
+    if bundle_kind == "corrupt-zip":
+        target = tmp_path / "bad.zip"
+        target.write_text("not a zip", encoding="utf-8")
+    elif bundle_kind == "empty-zip":
+        target = _write_bundle_zip(tmp_path / "empty.zip", ())
+    elif bundle_kind == "empty-dir":
+        target.mkdir()
+
+    # Act
+    skills, errors = discover_bundle_skills(target)
+
+    # Assert
+    assert (skills is None or skills == set()) and any(expected_fragment in err for err in errors)
+
+
+def _assert_installed_skills_contract(installed: set[str], bundle: set[str]) -> None:
+    errors = validate_installed_skills(installed, bundle, "prop-install")
+    if not installed:
+        assert any("0 skills" in err for err in errors)
+    elif len(installed) < len(bundle):
+        assert any("fewer than bundle" in err for err in errors)
+    elif bundle - installed:
+        assert any("missing" in err for err in errors)
+    else:
+        assert errors == []
+
+
+def test_validate_installed_skills_property_enforces_non_empty_and_bundle_superset() -> None:
+    import random
+
+    # Arrange
+    rng = random.Random(20261231)
+    universe = [f"skill-{idx:02d}" for idx in range(20)]
+
+    # Act & Assert
+    assert any("expected bundle contains 0 skills" in err for err in validate_installed_skills({"a"}, set(), "test"))
+    assert validate_installed_skills({"a"}, None, "test") == []
+
+    for _ in range(50):
+        bundle = set(rng.sample(universe, rng.randint(1, 15)))
+        installed = set(rng.sample(universe, rng.randint(0, len(universe))))
+        _assert_installed_skills_contract(installed, bundle)
+
+
+@pytest.mark.parametrize(
+    ("rel_path", "doc_text", "expected_fragment"),
+    [
+        (
+            "README.md",
+            "- **Claude Code:** `/plugin install selamy-agent-skills --marketplace selamy-labs/agent-skills`\n",
+            "unpinned Claude Code install command",
+        ),
+        (
+            "docs/INSTALL.md",
+            "claude plugin marketplace add selamy-labs/agent-skills\n",
+            "unpinned Claude Code install command",
+        ),
+        (
+            "README.md",
+            "- **Codex CLI:** `codex plugin marketplace add <source>` then "
+            "`codex plugin add selamy-agent-skills@selamy-labs`\n",
+            "unpinned Codex CLI install command",
+        ),
+        (
+            "docs/INSTALL.md",
+            "codex plugin marketplace add selamy-labs/agent-skills\n",
+            "unpinned Codex CLI install command",
+        ),
+        (
+            "README.md",
+            "npx skills add selamy-labs/agent-skills\n",
+            "unpinned npx skills install command",
+        ),
+        (
+            "README.md",
+            "- **Antigravity:** `agy plugin install ./selamy-agent-skills-<version>`\n",
+            "unpinned release bundle install command",
+        ),
+        (
+            "docs/INSTALL.md",
+            "gemini skills install ./selamy-agent-skills-<version>/skills --scope user\n",
+            "unpinned release bundle install command",
+        ),
+        (
+            "docs/INSTALL.md",
+            '{"ref": "vX.Y.Z"}\n',
+            "unpinned settings ref install command",
+        ),
+    ],
+)
+def test_validate_pinned_install_docs_rejects_unpinned_commands(
+    tmp_path: Path,
+    rel_path: str,
+    doc_text: str,
+    expected_fragment: str,
+) -> None:
+    # Arrange
+    target = tmp_path / rel_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(doc_text, encoding="utf-8")
+
+    # Act
+    errors = validate_pinned_install_docs(tmp_path)
+
+    # Assert
+    assert any(expected_fragment in err for err in errors)
+
+
+def test_validate_pinned_install_docs_rejects_conflicting_versions_across_files(tmp_path: Path) -> None:
+    # Arrange
+    (tmp_path / "README.md").write_text("npx skills add selamy-labs/agent-skills@v0.83.1\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "INSTALL.md").write_text(
+        "codex plugin marketplace add selamy-labs/agent-skills --ref v0.83.0\n",
+        encoding="utf-8",
+    )
+
+    # Act
+    errors = validate_pinned_install_docs(tmp_path)
+
+    # Assert
+    assert any("conflicting versions" in err for err in errors)
+
+
+def test_main_cli_bundle_and_installed_dir_flags(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    # Arrange
+    repo_skills = tuple(sorted(p.parent.name for p in (REPO_ROOT / "skills").glob("*/SKILL.md") if p.is_file()))
+    bundle_zip = _write_bundle_zip(tmp_path / "real-bundle.zip", repo_skills)
+    empty_install = tmp_path / "empty-install"
+    empty_install.mkdir()
+    full_install = tmp_path / "full-install"
+    for name in repo_skills:
+        (full_install / "skills" / name).mkdir(parents=True)
+        (full_install / "skills" / name / "SKILL.md").write_text("---\nname: x\n---\n", encoding="utf-8")
+
+    # Act
+    fail_code = main(["--bundle", str(bundle_zip), "--installed-dir", str(empty_install)], repo_root=REPO_ROOT)
+    fail_err = capsys.readouterr().err
+    ok_code = main(["--bundle", str(bundle_zip), "--installed-dir", str(full_install)], repo_root=REPO_ROOT)
+
+    # Assert
+    assert fail_code == 1
+    assert "0 skills" in fail_err
+    assert ok_code == 0

@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import shlex
 import sys
+import zipfile
 from pathlib import Path
 from typing import Any, cast
 
@@ -19,7 +21,7 @@ try:
         canonical_bundle_command,
         validate_plugin_manifest_file,
     )
-    from tools.generated_copies import validate_generated_copies
+    from tools.generated_copies import CATALOG_BEGIN, CATALOG_END, validate_generated_copies
     from tools.validate_skills import (
         ALLOWED_JOB_LEVEL_KEYS,
         ALLOWED_USES_ACTIONS,
@@ -45,7 +47,7 @@ except ModuleNotFoundError:
         canonical_bundle_command,
         validate_plugin_manifest_file,
     )
-    from tools.generated_copies import validate_generated_copies
+    from tools.generated_copies import CATALOG_BEGIN, CATALOG_END, validate_generated_copies
     from tools.validate_skills import (
         ALLOWED_JOB_LEVEL_KEYS,
         ALLOWED_USES_ACTIONS,
@@ -69,8 +71,12 @@ __all__ = [
     "CANONICAL_QUALITY_RUN_ARGVS",
     "CANONICAL_TESTS_RUN_ARGVS",
     "CANONICAL_VERIFY_BUNDLE_CMD",
+    "discover_bundle_skills",
+    "validate_installed_skills",
     "validate_job_level_keys",
     "validate_marketplace_files",
+    "validate_marketplace_install_skills",
+    "validate_pinned_install_docs",
     "validate_quality_workflow",
     "validate_release_publish_job",
     "validate_release_scanners",
@@ -223,8 +229,238 @@ def _check_manifest_name_alignment(root: Path) -> list[str]:
     return errors
 
 
-def validate_marketplace_files(repo_root: Path | None = None) -> list[str]:
-    """Validate .claude-plugin/marketplace.json index and root Agent Plugins 1.0.0 plugin.json."""
+_CATALOG_ENTRY_RE = re.compile(r"^- `([a-z0-9-]+)`:", re.MULTILINE)
+_CLAUDE_CMD_RE = re.compile(r"(?:claude plugin marketplace add|--marketplace)\s+([^\s`\"']+)")
+_CLAUDE_PIN_RE = re.compile(r"^selamy-labs/agent-skills#v(\d+\.\d+\.\d+)\Z")
+_CODEX_CMD_RE = re.compile(r"codex plugin marketplace add\s+([^`\n]+)")
+_CODEX_PIN_RE = re.compile(r"^selamy-labs/agent-skills(?:\s+--ref\s+v(\d+\.\d+\.\d+)|[@#]v(\d+\.\d+\.\d+))(?:\s|$)")
+_NPX_CMD_RE = re.compile(r"npx\s+(?:--yes\s+)?skills\s+add\s+([^\s`\"']+)")
+_NPX_PIN_RE = re.compile(
+    r"^(?:selamy-labs/agent-skills[@#]v(\d+\.\d+\.\d+)"
+    r"|https://github\.com/selamy-labs/agent-skills/tree/v(\d+\.\d+\.\d+))\Z"
+)
+_ARCHIVE_CMD_RE = re.compile(
+    r"(?:agy plugin (?:validate|install)|gemini skills install|sha256sum -c|unzip)"
+    r"\s+[^\n`]*?selamy-agent-skills-([^\s`\"'/]+)"
+)
+_ARCHIVE_VER_RE = re.compile(r"^(\d+\.\d+\.\d+)(?:\.(?:zip(?:\.sha256)?|contents(?:-list)?\.sha256))?\Z")
+_JSON_REF_RE = re.compile(r'"ref"\s*:\s*"([^"]+)"')
+_TAG_VER_RE = re.compile(r"^v(\d+\.\d+\.\d+)\Z")
+
+
+def _discover_skills_in_dir(root: Path) -> set[str]:
+    skills_dir = root / "skills"
+    if not skills_dir.is_dir():
+        return set()
+    return {skill_md.parent.name for skill_md in skills_dir.glob("*/SKILL.md") if skill_md.is_file()}
+
+
+def _discover_installed_skills(installed_dir: Path) -> set[str]:
+    if not installed_dir.is_dir():
+        return set()
+    if (installed_dir / "skills").is_dir():
+        return _discover_skills_in_dir(installed_dir)
+    return {skill_md.parent.name for skill_md in installed_dir.glob("*/SKILL.md") if skill_md.is_file()}
+
+
+def _extract_skill_name_from_relpath(relpath: str) -> str | None:
+    parts = Path(relpath).parts
+    if len(parts) == 3 and parts[0] == "skills" and parts[2] == "SKILL.md":
+        return parts[1]
+    return None
+
+
+def _discover_skills_in_zip(bundle_path: Path) -> tuple[set[str] | None, list[str]]:
+    try:
+        with zipfile.ZipFile(bundle_path, "r") as zf:
+            skills: set[str] = set()
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                rel = info.filename.split("/", 1)[1] if "/" in info.filename else info.filename
+                name = _extract_skill_name_from_relpath(rel)
+                if name:
+                    skills.add(name)
+            return skills, []
+    except zipfile.BadZipFile as exc:
+        return None, [f"Invalid bundle zip archive {bundle_path}: {exc}"]
+
+
+def discover_bundle_skills(bundle_path: Path) -> tuple[set[str] | None, list[str]]:
+    """Return skill names contained in a bundle .zip archive or unpacked directory."""
+    if bundle_path.is_dir():
+        skills = _discover_skills_in_dir(bundle_path)
+    elif bundle_path.is_file():
+        skills, errs = _discover_skills_in_zip(bundle_path)
+        if errs or skills is None:
+            return None, errs
+    else:
+        return None, [f"Missing bundle path: {bundle_path}"]
+    if not skills:
+        return set(), [f"Bundle {bundle_path} contains 0 skills (expected at least 1 skill under skills/*/SKILL.md)"]
+    return skills, []
+
+
+def validate_installed_skills(
+    installed_skills: set[str],
+    expected_bundle_skills: set[str] | None,
+    label: str,
+) -> list[str]:
+    """Fail when an install finds 0 skills or fewer skills than the expected bundle."""
+    if not installed_skills:
+        return [f"{label} installs 0 skills (expected at least 1 skill under skills/*/SKILL.md)"]
+    if expected_bundle_skills is None:
+        return []
+    if not expected_bundle_skills:
+        return [f"{label} expected bundle contains 0 skills"]
+    missing = sorted(expected_bundle_skills - installed_skills)
+    if len(installed_skills) < len(expected_bundle_skills):
+        return [
+            f"{label} installs {len(installed_skills)} skill(s), fewer than bundle "
+            f"({len(expected_bundle_skills)}); missing={missing[:5]!r}"
+        ]
+    if missing:
+        return [
+            f"{label} missing {len(missing)} bundle skill(s) (expected {len(expected_bundle_skills)}): {missing[:5]!r}"
+        ]
+    return []
+
+
+def _expected_catalog_skills(repo_root: Path) -> set[str] | None:
+    readme_path = repo_root / "README.md"
+    if not readme_path.is_file():
+        return None
+    text = readme_path.read_text(encoding="utf-8")
+    start = text.find(CATALOG_BEGIN)
+    end = text.find(CATALOG_END)
+    if start == -1 or end == -1 or end < start:
+        return None
+    names = set(_CATALOG_ENTRY_RE.findall(text[start:end]))
+    return names or None
+
+
+def _resolve_expected_bundle_skills(
+    repo_root: Path,
+    bundle_path: Path | None,
+) -> tuple[set[str] | None, list[str]]:
+    if bundle_path is not None:
+        return discover_bundle_skills(bundle_path)
+    repo_skills = _discover_skills_in_dir(repo_root)
+    catalog_skills = _expected_catalog_skills(repo_root)
+    if catalog_skills is not None:
+        return repo_skills | catalog_skills, []
+    return (repo_skills or None), []
+
+
+def _resolve_plugin_source_dir(repo_root: Path, source: str, label: str) -> tuple[Path | None, list[str]]:
+    root_resolved = repo_root.resolve()
+    candidate = (root_resolved / source).resolve()
+    try:
+        candidate.relative_to(root_resolved)
+    except ValueError:
+        return None, [f"{label} source {source!r} escapes repository root"]
+    if not candidate.is_dir():
+        return None, [f"{label} source directory does not exist: {source!r}"]
+    return candidate, []
+
+
+def _validate_single_plugin_source(
+    repo_root: Path,
+    entry: Any,
+    idx: int,
+    expected_skills: set[str] | None,
+) -> list[str]:
+    if not isinstance(entry, dict):
+        return []
+    source = entry.get("source")
+    if not isinstance(source, str) or not source.strip():
+        return []
+    label = f"marketplace plugin {entry.get('name', f'#{idx}')!r}"
+    plugin_root, src_errs = _resolve_plugin_source_dir(repo_root, source, label)
+    if src_errs or plugin_root is None:
+        return src_errs
+    return validate_installed_skills(_discover_skills_in_dir(plugin_root), expected_skills, label)
+
+
+def validate_marketplace_install_skills(
+    repo_root: Path,
+    *,
+    bundle_path: Path | None = None,
+    installed_dir: Path | None = None,
+) -> list[str]:
+    """Verify marketplace plugin sources (and optional installed dir) find non-empty skills matching bundle."""
+    expected_skills, errors = _resolve_expected_bundle_skills(repo_root, bundle_path)
+    if installed_dir is not None:
+        found = _discover_installed_skills(installed_dir)
+        errors.extend(validate_installed_skills(found, expected_skills, f"installed directory {installed_dir}"))
+
+    mp_data = _load_optional_json_dict(repo_root / ".claude-plugin" / "marketplace.json")
+    plugins = mp_data.get("plugins") if mp_data is not None else None
+    if not isinstance(plugins, list):
+        return errors
+
+    for idx, entry in enumerate(plugins):
+        errors.extend(_validate_single_plugin_source(repo_root, entry, idx, expected_skills))
+    return errors
+
+
+def _check_doc_command_matches(
+    pattern: re.Pattern[str],
+    pin_pattern: re.Pattern[str],
+    text: str,
+    rel_path: str,
+    cmd_label: str,
+    versions: set[str],
+) -> list[str]:
+    errors: list[str] = []
+    for match in pattern.finditer(text):
+        arg = match.group(1).strip()
+        pin_match = pin_pattern.match(arg)
+        if not pin_match:
+            errors.append(f"{rel_path}: unpinned {cmd_label} install command ({arg!r}); pin a release tag vX.Y.Z")
+            continue
+        ver = next((group for group in pin_match.groups() if group), None)
+        if ver:
+            versions.add(ver)
+    return errors
+
+
+def _check_install_doc_text(rel_path: str, text: str, versions: set[str]) -> list[str]:
+    errors: list[str] = []
+    errors.extend(_check_doc_command_matches(_CLAUDE_CMD_RE, _CLAUDE_PIN_RE, text, rel_path, "Claude Code", versions))
+    errors.extend(_check_doc_command_matches(_CODEX_CMD_RE, _CODEX_PIN_RE, text, rel_path, "Codex CLI", versions))
+    errors.extend(_check_doc_command_matches(_NPX_CMD_RE, _NPX_PIN_RE, text, rel_path, "npx skills", versions))
+    errors.extend(
+        _check_doc_command_matches(_ARCHIVE_CMD_RE, _ARCHIVE_VER_RE, text, rel_path, "release bundle", versions)
+    )
+    if rel_path == "docs/INSTALL.md":
+        errors.extend(_check_doc_command_matches(_JSON_REF_RE, _TAG_VER_RE, text, rel_path, "settings ref", versions))
+    return errors
+
+
+def validate_pinned_install_docs(repo_root: Path) -> list[str]:
+    """Verify install commands in README.md and docs/INSTALL.md pin one consistent release tag."""
+    errors: list[str] = []
+    versions: set[str] = set()
+    for rel_path in ("README.md", "docs/INSTALL.md"):
+        doc_path = repo_root / rel_path
+        if not doc_path.is_file():
+            continue
+        errors.extend(_check_install_doc_text(rel_path, doc_path.read_text(encoding="utf-8"), versions))
+    if len(versions) > 1:
+        errors.append(
+            f"Install commands in README.md and docs/INSTALL.md pin conflicting versions: {sorted(versions)!r}"
+        )
+    return errors
+
+
+def validate_marketplace_files(
+    repo_root: Path | None = None,
+    *,
+    bundle_path: Path | None = None,
+    installed_dir: Path | None = None,
+) -> list[str]:
+    """Validate .claude-plugin/marketplace.json index, root plugin.json, installable skills, and pinned install docs."""
     root = repo_root or Path(__file__).resolve().parents[1]
     plugin_dir = root / ".claude-plugin"
     errors: list[str] = []
@@ -232,6 +468,8 @@ def validate_marketplace_files(repo_root: Path | None = None) -> list[str]:
     errors.extend(_validate_plugin_json(root / "plugin.json"))
     errors.extend(_check_manifest_name_alignment(root))
     errors.extend(validate_generated_copies(root))
+    errors.extend(validate_marketplace_install_skills(root, bundle_path=bundle_path, installed_dir=installed_dir))
+    errors.extend(validate_pinned_install_docs(root))
     legacy_plugin = plugin_dir / "plugin.json"
     if legacy_plugin.exists():
         errors.append(
@@ -531,8 +769,25 @@ def validate_release_workflow(workflow_input: dict[str, Any] | str | Path) -> li
 
 def main(argv: list[str] | None = None, repo_root: Path | None = None) -> int:
     """Validate marketplace files and release workflow contract."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--bundle",
+        type=Path,
+        default=None,
+        help="Optional bundle .zip archive or unpacked bundle directory to check skill parity against",
+    )
+    parser.add_argument(
+        "--installed-dir",
+        type=Path,
+        default=None,
+        help="Optional installed plugin or skills directory to verify against the bundle",
+    )
+    args = parser.parse_args(argv if argv is not None else [])
     root = repo_root or Path(__file__).resolve().parents[1]
-    mp_errors = validate_marketplace_files(root)
+    if args.bundle is not None or args.installed_dir is not None:
+        mp_errors = validate_marketplace_files(root, bundle_path=args.bundle, installed_dir=args.installed_dir)
+    else:
+        mp_errors = validate_marketplace_files(root)
     workflow_path = root / ".github" / "workflows" / "release.yaml"
     wf_errors = validate_release_workflow(workflow_path) if workflow_path.is_file() else ["release.yaml not found"]
     quality_path = root / ".github" / "workflows" / "quality.yaml"
@@ -551,4 +806,4 @@ def main(argv: list[str] | None = None, repo_root: Path | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
