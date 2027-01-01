@@ -92,6 +92,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -120,3 +121,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${{ steps.plan.outputs.next_tag }}" dist/*.zip dist/*.sha256 --notes-file release-notes.md
+      - name: Update pinned install docs PR
+        if: steps.plan.outputs.release_needed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/semantic_release.py --open-docs-pr "${{ steps.plan.outputs.next_tag }}"

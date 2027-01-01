@@ -10,6 +10,7 @@ import yaml
 
 from tools.validate_marketplace import (
     CANONICAL_BUNDLE_CMD,
+    CANONICAL_DOCS_PR_CMD,
     CANONICAL_VERIFY_BUNDLE_CMD,
     REQUIRED_RELEASE_SCANNERS,
     _check_plugin_entry,
@@ -588,7 +589,7 @@ def test_validate_quality_workflow_rejects_python_c_argument_bypass() -> None:
 def _make_valid_release_job() -> dict[str, Any]:
     return {
         "runs-on": "ubuntu-latest",
-        "permissions": {"contents": "write"},
+        "permissions": {"contents": "write", "pull-requests": "write"},
         "steps": [
             {
                 "uses": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0",
@@ -632,6 +633,12 @@ def _make_valid_release_job() -> dict[str, Any]:
                     "dist/*.zip dist/*.sha256 --notes-file release-notes.md"
                 ),
             },
+            {
+                "name": "Update pinned install docs PR",
+                "if": "steps.plan.outputs.release_needed == 'true'",
+                "env": {"GH_TOKEN": "${{ github.token }}"},
+                "run": CANONICAL_DOCS_PR_CMD,
+            },
         ],
     }
 
@@ -648,7 +655,10 @@ def test_validate_release_publish_job_attributes() -> None:
 
     job1 = _make_valid_release_job()
     job1["permissions"] = {"contents": "read"}
-    assert any("permissions must be {'contents': 'write'}" in e for e in validate_release_publish_job(job1))
+    assert any(
+        "permissions must be {'contents': 'write', 'pull-requests': 'write'}" in e
+        for e in validate_release_publish_job(job1)
+    )
 
     job2 = _make_valid_release_job()
     job2["runs-on"] = "self-hosted"
@@ -671,8 +681,8 @@ def test_validate_release_publish_job_attributes() -> None:
     assert any("steps must be a list" in e for e in validate_release_publish_job(job6))
 
     job7 = _make_valid_release_job()
-    job7["steps"] = job7["steps"][:5]
-    assert any("must have exactly 6 canonical steps" in e for e in validate_release_publish_job(job7))
+    job7["steps"] = job7["steps"][:6]
+    assert any("must have exactly 7 canonical steps" in e for e in validate_release_publish_job(job7))
 
 
 def test_validate_release_step_0_and_1_errors() -> None:
@@ -1207,3 +1217,136 @@ def test_main_cli_bundle_and_installed_dir_flags(tmp_path: Path, capsys: pytest.
     assert fail_code == 1
     assert "0 skills" in fail_err
     assert ok_code == 0
+
+
+@pytest.mark.parametrize(
+    "bad_step",
+    [
+        "not a dict",
+        {"name": "Wrong"},
+        {"name": "Update pinned install docs PR", "if": "true", "run": CANONICAL_DOCS_PR_CMD},
+        {
+            "name": "Update pinned install docs PR",
+            "if": "steps.plan.outputs.release_needed == 'true'",
+            "run": "echo evil",
+            "env": {"GH_TOKEN": "${{ github.token }}"},
+        },
+        {
+            "name": "Update pinned install docs PR",
+            "if": "steps.plan.outputs.release_needed == 'true'",
+            "run": CANONICAL_DOCS_PR_CMD,
+            "env": {"GH_TOKEN": "stolen", "EXTRA": "1"},
+        },
+    ],
+)
+def test_validate_release_step_6_docs_pr_rejects_mutations(bad_step: Any) -> None:
+    from tools.validate_marketplace import validate_release_publish_job
+
+    # Arrange
+    job = _make_valid_release_job()
+    job["steps"][6] = bad_step
+
+    # Act
+    errors = validate_release_publish_job(job)
+
+    # Assert
+    assert len(errors) > 0
+
+
+@pytest.mark.parametrize(
+    ("pinned_ver", "tags", "should_pass"),
+    [
+        ("0.83.2", ("v0.83.0", "v0.83.1", "v0.83.2"), True),
+        ("0.83.1", ("v0.83.0", "v0.83.1", "v0.83.2"), True),
+        ("0.83.0", ("v0.83.0", "v0.83.1", "v0.83.2"), False),
+        ("0.83.2", ("v0.83.2", "v0.84.0"), True),
+        ("0.83.2", ("v0.83.2", "v0.84.0", "v1.0.0"), False),
+        ("0.83.3", ("v0.83.1", "v0.83.2"), True),
+        ("0.83.1", ("not-a-tag", "v0.83.1", "v0.83.2", "v0.83.2-rc1"), True),
+        ("0.83.1", (), True),
+    ],
+)
+def test_validate_pinned_install_docs_enforces_release_lag_limit(
+    tmp_path: Path,
+    pinned_ver: str,
+    tags: tuple[str, ...],
+    should_pass: bool,
+) -> None:
+    # Arrange
+    (tmp_path / "README.md").write_text(f"npx skills add selamy-labs/agent-skills#v{pinned_ver}\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "INSTALL.md").write_text(
+        f"codex plugin marketplace add selamy-labs/agent-skills --ref v{pinned_ver}\n",
+        encoding="utf-8",
+    )
+
+    # Act
+    errors = validate_pinned_install_docs(tmp_path, release_tags=tags)
+
+    # Assert
+    assert (errors == []) is should_pass
+    if not should_pass:
+        assert any("lagging" in err for err in errors)
+
+
+def test_validate_pinned_install_docs_reads_git_tags_and_fails_on_stale_repo(tmp_path: Path) -> None:
+    import subprocess
+
+    # Arrange
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=tmp_path, check=True)
+    (tmp_path / "README.md").write_text("npx skills add selamy-labs/agent-skills#v0.83.0\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "INSTALL.md").write_text(
+        "codex plugin marketplace add selamy-labs/agent-skills --ref v0.83.0\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "chore: seed"], cwd=tmp_path, check=True)
+    for tag in ("v0.83.0", "v0.83.1", "v0.83.2"):
+        subprocess.run(["git", "tag", tag], cwd=tmp_path, check=True)
+
+    # Act
+    stale_errors = validate_pinned_install_docs(tmp_path)
+
+    # Assert
+    assert any("lagging 2 release(s) behind newest release v0.83.2" in err for err in stale_errors)
+
+
+def test_validate_pinned_install_docs_fails_closed_when_git_tag_listing_fails(tmp_path: Path) -> None:
+    # Arrange: broken .git file causes git tag to exit non-zero
+    (tmp_path / ".git").write_text("gitdir: /nonexistent/path\n", encoding="utf-8")
+    (tmp_path / "README.md").write_text("npx skills add selamy-labs/agent-skills#v0.83.1\n", encoding="utf-8")
+
+    # Act
+    errors = validate_pinned_install_docs(tmp_path)
+
+    # Assert
+    assert any("Failed to list release tags" in err for err in errors)
+
+
+def test_validate_pinned_install_docs_property_matches_newer_release_count(tmp_path: Path) -> None:
+    import random
+
+    # Arrange
+    rng = random.Random(20270101)
+
+    # Act & Assert
+    for _ in range(50):
+        triples = sorted(
+            {(rng.randint(0, 2), rng.randint(0, 12), rng.randint(0, 15)) for _ in range(rng.randint(1, 8))}
+        )
+        tags = [f"v{maj}.{mn}.{pat}" for maj, mn, pat in triples]
+        pinned = (rng.randint(0, 2), rng.randint(0, 12), rng.randint(0, 15))
+        pinned_str = f"{pinned[0]}.{pinned[1]}.{pinned[2]}"
+        (tmp_path / "README.md").write_text(
+            f"npx skills add selamy-labs/agent-skills#v{pinned_str}\n", encoding="utf-8"
+        )
+
+        errors = validate_pinned_install_docs(tmp_path, release_tags=tags)
+        newer_count = sum(1 for triple in triples if triple > pinned)
+        if newer_count > 1:
+            assert any(f"lagging {newer_count} release(s)" in err for err in errors)
+        else:
+            assert errors == []

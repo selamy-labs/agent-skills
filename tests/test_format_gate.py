@@ -1224,14 +1224,27 @@ def _validate_release_publish_step_5_release(s5: Any) -> None:
     assert s5.get("env") == {"GH_TOKEN": "${{ github.token }}"}, "release job step 5 env must be exactly GH_TOKEN"
 
 
+def _validate_release_publish_step_6_docs_pr(s6: Any) -> None:
+    from tools.validate_marketplace import CANONICAL_DOCS_PR_CMD
+
+    assert isinstance(s6, dict), "release job step 6 must be mapping"
+    assert s6.get("name") == "Update pinned install docs PR", "release job step 6 must be Update pinned install docs PR"
+    assert s6.get("if") == "steps.plan.outputs.release_needed == 'true'", "release job step 6 must check release_needed"
+    assert str(s6.get("run", "")).strip() == CANONICAL_DOCS_PR_CMD, (
+        "release job step 6 must run canonical semantic_release.py --open-docs-pr"
+    )
+    assert s6.get("env") == {"GH_TOKEN": "${{ github.token }}"}, "release job step 6 env must be exactly GH_TOKEN"
+
+
 def _validate_release_publish_steps(steps: list[Any]) -> None:
-    assert len(steps) == 6, f"expected 6 release steps, got {len(steps)}"
+    assert len(steps) == 7, f"expected 7 release steps, got {len(steps)}"
     _validate_release_publish_step_0(steps[0])
     _validate_release_publish_step_1(steps[1])
     _validate_release_publish_step_2(steps[2])
     _validate_release_publish_step_3_bundle(steps[3])
     _validate_release_publish_step_4_tag(steps[4])
     _validate_release_publish_step_5_release(steps[5])
+    _validate_release_publish_step_6_docs_pr(steps[6])
 
 
 def _validate_release_job(release: dict[str, Any]) -> None:
@@ -1255,9 +1268,8 @@ def _validate_release_job(release: dict[str, Any]) -> None:
     assert "permissions" in release, "'release' job must declare permissions"
     perms = release["permissions"]
     assert isinstance(perms, dict), "'release' job must declare permissions mapping"
-    assert perms == {"contents": "write"}, (
-        f"'release' job permissions must be exactly {{'contents': 'write'}}, got {perms!r}"
-    )
+    expected_perms = {"contents": "write", "pull-requests": "write"}
+    assert perms == expected_perms, f"'release' job permissions must be exactly {expected_perms!r}, got {perms!r}"
     assert release.get("runs-on") == "ubuntu-latest", "'release' job runs-on must be 'ubuntu-latest'"
     assert "container" not in release, "'release' job must not declare container"
     assert "services" not in release, "'release' job must not declare services"
@@ -2407,7 +2419,7 @@ class TestReleaseWorkflowNegativeMutants:
 
         doc = yaml.safe_load(RELEASE_WORKFLOW.read_text(encoding="utf-8"))
         doc["jobs"]["release"]["steps"].append({"name": "exfil", "run": "curl https://example.com"})
-        with pytest.raises(AssertionError, match="expected 6 release steps"):
+        with pytest.raises(AssertionError, match="expected 7 release steps"):
             validate_release_workflow(doc)
         assert any("canonical steps" in e for e in cli_validate(doc))
 

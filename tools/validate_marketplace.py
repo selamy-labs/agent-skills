@@ -7,8 +7,10 @@ import argparse
 import json
 import re
 import shlex
+import subprocess
 import sys
 import zipfile
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, cast
 
@@ -68,9 +70,11 @@ __all__ = [
     "ALLOWED_JOB_LEVEL_KEYS",
     "ALLOWED_USES_ACTIONS",
     "CANONICAL_BUNDLE_CMD",
+    "CANONICAL_DOCS_PR_CMD",
     "CANONICAL_QUALITY_RUN_ARGVS",
     "CANONICAL_TESTS_RUN_ARGVS",
     "CANONICAL_VERIFY_BUNDLE_CMD",
+    "MAX_PINNED_DOC_RELEASE_LAG",
     "discover_bundle_skills",
     "validate_installed_skills",
     "validate_job_level_keys",
@@ -246,6 +250,7 @@ _ARCHIVE_CMD_RE = re.compile(
 _ARCHIVE_VER_RE = re.compile(r"^(\d+\.\d+\.\d+)(?:\.(?:zip(?:\.sha256)?|contents(?:-list)?\.sha256))?\Z")
 _JSON_REF_RE = re.compile(r'"ref"\s*:\s*"([^"]+)"')
 _TAG_VER_RE = re.compile(r"^v(\d+\.\d+\.\d+)\Z")
+MAX_PINNED_DOC_RELEASE_LAG = 1
 
 
 def _discover_skills_in_dir(root: Path) -> set[str]:
@@ -438,8 +443,70 @@ def _check_install_doc_text(rel_path: str, text: str, versions: set[str]) -> lis
     return errors
 
 
-def validate_pinned_install_docs(repo_root: Path) -> list[str]:
-    """Verify install commands in README.md and docs/INSTALL.md pin one consistent release tag."""
+def _parse_semver_tuple(version_str: str) -> tuple[int, int, int] | None:
+    match = _TAG_VER_RE.match(version_str if version_str.startswith("v") else f"v{version_str}")
+    if not match:
+        return None
+    parts = match.group(1).split(".")
+    return (int(parts[0]), int(parts[1]), int(parts[2]))
+
+
+def _parse_semver_tags(raw_tags: Iterable[str]) -> list[tuple[str, tuple[int, int, int]]]:
+    parsed: list[tuple[str, tuple[int, int, int]]] = []
+    for raw_tag in raw_tags:
+        tag = raw_tag.strip()
+        if not tag.startswith("v"):
+            continue
+        ver = _parse_semver_tuple(tag)
+        if ver is not None:
+            parsed.append((tag, ver))
+    return sorted(set(parsed), key=lambda item: item[1])
+
+
+def _list_repo_semver_tags(repo_root: Path) -> tuple[list[tuple[str, tuple[int, int, int]]], list[str]]:
+    if not (repo_root / ".git").exists():
+        return [], []
+    result = subprocess.run(
+        ["git", "tag", "--list", "v[0-9]*.[0-9]*.[0-9]*"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        detail = result.stderr.strip() or f"exit status {result.returncode}"
+        return [], [f"Failed to list release tags in {repo_root}: {detail}"]
+    return _parse_semver_tags(result.stdout.splitlines()), []
+
+
+def _check_pinned_version_freshness(
+    pinned_version: str,
+    semver_tags: list[tuple[str, tuple[int, int, int]]],
+    *,
+    max_lag: int,
+) -> list[str]:
+    pinned_tuple = _parse_semver_tuple(pinned_version)
+    if pinned_tuple is None or not semver_tags:
+        return []
+    newer_releases = [(tag, ver) for tag, ver in semver_tags if ver > pinned_tuple]
+    if len(newer_releases) <= max_lag:
+        return []
+    newest_tag = newer_releases[-1][0]
+    return [
+        f"Install commands in README.md and docs/INSTALL.md pin v{pinned_version}, "
+        f"lagging {len(newer_releases)} release(s) behind newest release {newest_tag} "
+        f"(maximum allowed lag: {max_lag}; run "
+        f"'python scripts/semantic_release.py --update-docs {newest_tag}')"
+    ]
+
+
+def validate_pinned_install_docs(
+    repo_root: Path,
+    *,
+    release_tags: Iterable[str] | None = None,
+    max_release_lag: int = MAX_PINNED_DOC_RELEASE_LAG,
+) -> list[str]:
+    """Verify install commands in README.md and docs/INSTALL.md pin one fresh release tag."""
     errors: list[str] = []
     versions: set[str] = set()
     for rel_path in ("README.md", "docs/INSTALL.md"):
@@ -451,6 +518,14 @@ def validate_pinned_install_docs(repo_root: Path) -> list[str]:
         errors.append(
             f"Install commands in README.md and docs/INSTALL.md pin conflicting versions: {sorted(versions)!r}"
         )
+        return errors
+    if len(versions) == 1:
+        if release_tags is not None:
+            semver_tags, tag_errs = _parse_semver_tags(release_tags), []
+        else:
+            semver_tags, tag_errs = _list_repo_semver_tags(repo_root)
+        errors.extend(tag_errs)
+        errors.extend(_check_pinned_version_freshness(next(iter(versions)), semver_tags, max_lag=max_release_lag))
     return errors
 
 
@@ -597,6 +672,7 @@ CANONICAL_TAG_CMD_LINES: tuple[str, ...] = (
 CANONICAL_RELEASE_CMD: str = (
     'gh release create "${{ steps.plan.outputs.next_tag }}" dist/*.zip dist/*.sha256 --notes-file release-notes.md'
 )
+CANONICAL_DOCS_PR_CMD: str = 'python scripts/semantic_release.py --open-docs-pr "${{ steps.plan.outputs.next_tag }}"'
 
 
 def _is_pinned_action(uses_val: Any, action_name: str) -> bool:
@@ -675,12 +751,24 @@ def _check_release_step_5_release(s5: Any, errors: list[str]) -> None:
         errors.append("job 'release' step 5 env must be exactly GH_TOKEN")
 
 
+def _check_release_step_6_docs_pr(s6: Any, errors: list[str]) -> None:
+    if not isinstance(s6, dict) or s6.get("name") != "Update pinned install docs PR":
+        errors.append("job 'release' step 6 must be Update pinned install docs PR")
+        return
+    if s6.get("if") != "steps.plan.outputs.release_needed == 'true'":
+        errors.append("job 'release' step 6 must check release_needed")
+    if str(s6.get("run", "")).strip() != CANONICAL_DOCS_PR_CMD:
+        errors.append("job 'release' step 6 must run canonical semantic_release.py --open-docs-pr")
+    if s6.get("env") != {"GH_TOKEN": "${{ github.token }}"}:
+        errors.append("job 'release' step 6 env must be exactly GH_TOKEN")
+
+
 def _check_release_publish_steps(steps: Any, errors: list[str]) -> None:
     if not isinstance(steps, list):
         errors.append("job 'release' steps must be a list")
         return
-    if len(steps) != 6:
-        errors.append(f"job 'release' must have exactly 6 canonical steps, got {len(steps)}")
+    if len(steps) != 7:
+        errors.append(f"job 'release' must have exactly 7 canonical steps, got {len(steps)}")
         return
     _check_release_step_0(steps[0], errors)
     _check_release_step_1(steps[1], errors)
@@ -688,6 +776,7 @@ def _check_release_publish_steps(steps: Any, errors: list[str]) -> None:
     _check_release_step_3_bundle(steps[3], errors)
     _check_release_step_4_tag(steps[4], errors)
     _check_release_step_5_release(steps[5], errors)
+    _check_release_step_6_docs_pr(steps[6], errors)
 
 
 def validate_release_publish_job(job: dict[str, Any], job_name: str = "release") -> list[str]:
@@ -695,8 +784,9 @@ def validate_release_publish_job(job: dict[str, Any], job_name: str = "release")
     errors: list[str] = list(validate_shell_configuration(f"job '{job_name}'", job))
     errors.extend(validate_env_configuration(f"job '{job_name}'", job, allowed_keys=frozenset()))
     perms = job.get("permissions")
-    if perms != {"contents": "write"}:
-        errors.append(f"job '{job_name}' permissions must be {{'contents': 'write'}}, got: {perms!r}")
+    expected_perms = {"contents": "write", "pull-requests": "write"}
+    if perms != expected_perms:
+        errors.append(f"job '{job_name}' permissions must be {expected_perms!r}, got: {perms!r}")
     if job.get("runs-on") != "ubuntu-latest":
         errors.append(f"job '{job_name}' runs-on must be 'ubuntu-latest', got: {job.get('runs-on')!r}")
     if "container" in job:
