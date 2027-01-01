@@ -28,9 +28,9 @@ install with their own native commands below.
 Verify checksums after downloading a release archive:
 
 ```bash
-sha256sum -c selamy-agent-skills-0.83.1.zip.sha256
-sha256sum -c selamy-agent-skills-0.83.1.contents-list.sha256
-unzip selamy-agent-skills-0.83.1.zip
+sha256sum -c selamy-agent-skills-0.83.2.zip.sha256
+sha256sum -c selamy-agent-skills-0.83.2.contents-list.sha256
+unzip selamy-agent-skills-0.83.2.zip
 ```
 
 ## Install with each client's own command
@@ -41,14 +41,14 @@ Install from a pinned release tag in the marketplace index (or declare the tag
 in `.claude/settings.json`):
 
 ```bash
-claude plugin marketplace add selamy-labs/agent-skills#v0.83.1
+claude plugin marketplace add selamy-labs/agent-skills#v0.83.2
 claude plugin install selamy-agent-skills@selamy-labs
 ```
 
 Or in one step inside Claude Code (2.1.275+):
 
 ```text
-/plugin install selamy-agent-skills --marketplace selamy-labs/agent-skills#v0.83.1
+/plugin install selamy-agent-skills --marketplace selamy-labs/agent-skills#v0.83.2
 ```
 
 For reproducible pinned workloads, declare a release tag `ref` in
@@ -61,7 +61,7 @@ For reproducible pinned workloads, declare a release tag `ref` in
       "source": {
         "source": "github",
         "repo": "selamy-labs/agent-skills",
-        "ref": "v0.83.1"
+        "ref": "v0.83.2"
       }
     }
   },
@@ -93,7 +93,7 @@ transition.
 Codex reads the same marketplace index and Agent Plugins 1.0.0 root:
 
 ```bash
-codex plugin marketplace add selamy-labs/agent-skills --ref v0.83.1
+codex plugin marketplace add selamy-labs/agent-skills --ref v0.83.2
 codex plugin add selamy-agent-skills@selamy-labs
 ```
 
@@ -102,8 +102,8 @@ codex plugin add selamy-agent-skills@selamy-labs
 Install from an unpacked release bundle directory (or local checkout):
 
 ```bash
-agy plugin validate ./selamy-agent-skills-0.83.1
-agy plugin install ./selamy-agent-skills-0.83.1
+agy plugin validate ./selamy-agent-skills-0.83.2
+agy plugin install ./selamy-agent-skills-0.83.2
 ```
 
 ### Gemini CLI
@@ -113,7 +113,7 @@ Gemini CLI's extension loader does not yet read Agent Plugins 1.0.0
 `skills/` directory:
 
 ```bash
-gemini skills install ./selamy-agent-skills-0.83.1/skills --scope user
+gemini skills install ./selamy-agent-skills-0.83.2/skills --scope user
 ```
 
 ## Use the plugin from Bazel

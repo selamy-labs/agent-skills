@@ -15,6 +15,7 @@ from tools.validate_marketplace import (
     _check_plugin_entry,
     _validate_marketplace_json,
     _validate_plugin_json,
+    check_pinned_install_docs_lag,
     discover_bundle_skills,
     main,
     validate_installed_skills,
@@ -1207,3 +1208,172 @@ def test_main_cli_bundle_and_installed_dir_flags(tmp_path: Path, capsys: pytest.
     assert fail_code == 1
     assert "0 skills" in fail_err
     assert ok_code == 0
+
+
+def test_validate_pinned_install_docs_does_not_fail_when_version_lags_releases(tmp_path: Path) -> None:
+    import subprocess
+
+    # Arrange
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=tmp_path, check=True)
+    (tmp_path / "README.md").write_text("npx skills add selamy-labs/agent-skills#v0.83.0\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "INSTALL.md").write_text(
+        "codex plugin marketplace add selamy-labs/agent-skills --ref v0.83.0\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "chore: seed"], cwd=tmp_path, check=True)
+    for tag in ("v0.83.0", "v0.83.1", "v0.83.2"):
+        subprocess.run(["git", "tag", tag], cwd=tmp_path, check=True)
+
+    # Act
+    errors = validate_pinned_install_docs(tmp_path)
+
+    # Assert
+    assert errors == []
+
+
+@pytest.mark.parametrize(
+    ("pinned_ver", "tags", "expected_warning_fragment"),
+    [
+        ("0.83.2", ("v0.83.0", "v0.83.1", "v0.83.2"), None),
+        ("0.83.1", ("v0.83.0", "v0.83.1", "v0.83.2"), "lagging 1 release(s) behind newest release v0.83.2"),
+        ("0.83.0", ("v0.83.0", "v0.83.1", "v0.83.2"), "lagging 2 release(s) behind newest release v0.83.2"),
+        ("0.83.2", ("v0.83.2", "v0.84.0", "v1.0.0"), "lagging 2 release(s) behind newest release v1.0.0"),
+        ("0.83.3", ("v0.83.1", "v0.83.2"), None),
+        ("0.83.2", ("not-a-tag", "v0.83.1", "v0.83.2", "v0.83.2-rc1"), None),
+        ("0.83.1", (), None),
+    ],
+)
+def test_check_pinned_install_docs_lag_warns_when_behind_newest_release(
+    tmp_path: Path,
+    pinned_ver: str,
+    tags: tuple[str, ...],
+    expected_warning_fragment: str | None,
+) -> None:
+    # Arrange
+    (tmp_path / "README.md").write_text(f"npx skills add selamy-labs/agent-skills#v{pinned_ver}\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "INSTALL.md").write_text(
+        f"codex plugin marketplace add selamy-labs/agent-skills --ref v{pinned_ver}\n",
+        encoding="utf-8",
+    )
+
+    # Act
+    warnings = check_pinned_install_docs_lag(tmp_path, release_tags=tags)
+
+    # Assert
+    if expected_warning_fragment is None:
+        assert warnings == []
+    else:
+        assert len(warnings) == 1
+        assert expected_warning_fragment in warnings[0]
+
+
+def test_check_pinned_install_docs_lag_skips_when_docs_have_conflicting_or_missing_pins(tmp_path: Path) -> None:
+    # Arrange
+    (tmp_path / "README.md").write_text("npx skills add selamy-labs/agent-skills#v0.83.0\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "INSTALL.md").write_text(
+        "codex plugin marketplace add selamy-labs/agent-skills --ref v0.83.1\n",
+        encoding="utf-8",
+    )
+
+    # Act
+    warnings = check_pinned_install_docs_lag(tmp_path, release_tags=("v0.83.2",))
+
+    # Assert
+    assert warnings == []
+
+
+def test_check_pinned_install_docs_lag_reads_git_tags_on_stale_repo(tmp_path: Path) -> None:
+    import subprocess
+
+    # Arrange
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=tmp_path, check=True)
+    (tmp_path / "README.md").write_text("npx skills add selamy-labs/agent-skills#v0.83.0\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "INSTALL.md").write_text(
+        "codex plugin marketplace add selamy-labs/agent-skills --ref v0.83.0\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "chore: seed"], cwd=tmp_path, check=True)
+    for tag in ("v0.83.0", "v0.83.1", "v0.83.2"):
+        subprocess.run(["git", "tag", tag], cwd=tmp_path, check=True)
+
+    # Act
+    warnings = check_pinned_install_docs_lag(tmp_path)
+
+    # Assert
+    assert any("lagging 2 release(s) behind newest release v0.83.2" in w for w in warnings)
+
+
+def test_check_pinned_install_docs_lag_warns_when_git_tag_listing_fails(tmp_path: Path) -> None:
+    # Arrange: broken .git file causes git tag to exit non-zero
+    (tmp_path / ".git").write_text("gitdir: /nonexistent/path\n", encoding="utf-8")
+    (tmp_path / "README.md").write_text("npx skills add selamy-labs/agent-skills#v0.83.1\n", encoding="utf-8")
+
+    # Act
+    warnings = check_pinned_install_docs_lag(tmp_path)
+
+    # Assert
+    assert any("Failed to list release tags" in w for w in warnings)
+
+
+def _assert_lag_warning_contract(
+    tmp_path: Path,
+    triples: list[tuple[int, int, int]],
+    pinned: tuple[int, int, int],
+) -> None:
+    tags = [f"v{maj}.{mn}.{pat}" for maj, mn, pat in triples]
+    pinned_str = f"{pinned[0]}.{pinned[1]}.{pinned[2]}"
+    (tmp_path / "README.md").write_text(f"npx skills add selamy-labs/agent-skills#v{pinned_str}\n", encoding="utf-8")
+
+    warnings = check_pinned_install_docs_lag(tmp_path, release_tags=tags)
+    newer_count = sum(1 for triple in triples if triple > pinned)
+    if newer_count > 0:
+        assert any(f"lagging {newer_count} release(s)" in w for w in warnings)
+        return
+    assert warnings == []
+
+
+def test_check_pinned_install_docs_lag_property_matches_newer_release_count(tmp_path: Path) -> None:
+    import random
+
+    # Arrange
+    rng = random.Random(20270101)
+
+    # Act & Assert
+    for _ in range(50):
+        triples = sorted(
+            {(rng.randint(0, 2), rng.randint(0, 12), rng.randint(0, 15)) for _ in range(rng.randint(1, 8))}
+        )
+        pinned = (rng.randint(0, 2), rng.randint(0, 12), rng.randint(0, 15))
+        _assert_lag_warning_contract(tmp_path, triples, pinned)
+
+
+def test_main_cli_warns_without_failing_when_pinned_docs_lag(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Arrange: simulate two newer releases beyond any real pinned docs version
+    monkeypatch.setattr(
+        "tools.validate_marketplace._list_repo_semver_tags",
+        lambda _root: ([("v9998.0.0", (9998, 0, 0)), ("v9999.0.0", (9999, 0, 0))], []),
+    )
+
+    # Act
+    code = main([])
+
+    # Assert
+    captured = capsys.readouterr()
+    assert code == 0
+    assert "WARNING:" in captured.err
+    assert "lagging 2 release(s) behind newest release v9999.0.0" in captured.err
+    assert "ERROR:" not in captured.err
+    assert "Validated marketplace files and release workflow successfully." in captured.out

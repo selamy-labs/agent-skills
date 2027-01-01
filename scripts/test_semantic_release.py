@@ -278,6 +278,17 @@ class SemanticReleasePolicyTest(unittest.TestCase):
         with patch.object(public_api_stability, "latest_semver_tag", return_value=None):
             self.assertEqual(public_api_stability.main(), 0)
 
+    def test_update_pinned_install_doc_text_updates_pins_and_preserves_other_versions(self) -> None:
+        sample = (
+            "npx skills add selamy-labs/agent-skills#v0.83.1\n"
+            "pinned Microsoft APM (`v1.0.2`)\n"
+            "agy plugin install ./selamy-agent-skills-0.83.1\n"
+        )
+        updated = release.update_pinned_install_doc_text("README.md", sample, "v0.84.0")
+        self.assertIn("selamy-labs/agent-skills#v0.84.0", updated)
+        self.assertIn("./selamy-agent-skills-0.84.0", updated)
+        self.assertIn("`v1.0.2`", updated)
+
 
 if __name__ == "__main__":
     unittest.main()

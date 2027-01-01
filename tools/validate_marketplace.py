@@ -7,8 +7,10 @@ import argparse
 import json
 import re
 import shlex
+import subprocess
 import sys
 import zipfile
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, cast
 
@@ -71,6 +73,7 @@ __all__ = [
     "CANONICAL_QUALITY_RUN_ARGVS",
     "CANONICAL_TESTS_RUN_ARGVS",
     "CANONICAL_VERIFY_BUNDLE_CMD",
+    "check_pinned_install_docs_lag",
     "discover_bundle_skills",
     "validate_installed_skills",
     "validate_job_level_keys",
@@ -438,8 +441,61 @@ def _check_install_doc_text(rel_path: str, text: str, versions: set[str]) -> lis
     return errors
 
 
-def validate_pinned_install_docs(repo_root: Path) -> list[str]:
-    """Verify install commands in README.md and docs/INSTALL.md pin one consistent release tag."""
+def _parse_semver_tuple(version_str: str) -> tuple[int, int, int] | None:
+    match = _TAG_VER_RE.match(version_str if version_str.startswith("v") else f"v{version_str}")
+    if not match:
+        return None
+    parts = match.group(1).split(".")
+    return (int(parts[0]), int(parts[1]), int(parts[2]))
+
+
+def _parse_semver_tags(raw_tags: Iterable[str]) -> list[tuple[str, tuple[int, int, int]]]:
+    parsed: list[tuple[str, tuple[int, int, int]]] = []
+    for raw_tag in raw_tags:
+        tag = raw_tag.strip()
+        if not tag.startswith("v"):
+            continue
+        ver = _parse_semver_tuple(tag)
+        if ver is not None:
+            parsed.append((tag, ver))
+    return sorted(set(parsed), key=lambda item: item[1])
+
+
+def _list_repo_semver_tags(repo_root: Path) -> tuple[list[tuple[str, tuple[int, int, int]]], list[str]]:
+    if not (repo_root / ".git").exists():
+        return [], []
+    result = subprocess.run(
+        ["git", "tag", "--list", "v[0-9]*.[0-9]*.[0-9]*"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        detail = result.stderr.strip() or f"exit status {result.returncode}"
+        return [], [f"Failed to list release tags in {repo_root}: {detail}"]
+    return _parse_semver_tags(result.stdout.splitlines()), []
+
+
+def _check_pinned_version_freshness(
+    pinned_version: str,
+    semver_tags: list[tuple[str, tuple[int, int, int]]],
+) -> list[str]:
+    pinned_tuple = _parse_semver_tuple(pinned_version)
+    if pinned_tuple is None or not semver_tags:
+        return []
+    newer_releases = [(tag, ver) for tag, ver in semver_tags if ver > pinned_tuple]
+    if not newer_releases:
+        return []
+    newest_tag = newer_releases[-1][0]
+    return [
+        f"Install commands in README.md and docs/INSTALL.md pin v{pinned_version}, "
+        f"lagging {len(newer_releases)} release(s) behind newest release {newest_tag} "
+        f"(run 'python scripts/semantic_release.py --update-docs {newest_tag}')"
+    ]
+
+
+def _collect_pinned_install_doc_versions(repo_root: Path) -> tuple[set[str], list[str]]:
     errors: list[str] = []
     versions: set[str] = set()
     for rel_path in ("README.md", "docs/INSTALL.md"):
@@ -447,11 +503,33 @@ def validate_pinned_install_docs(repo_root: Path) -> list[str]:
         if not doc_path.is_file():
             continue
         errors.extend(_check_install_doc_text(rel_path, doc_path.read_text(encoding="utf-8"), versions))
+    return versions, errors
+
+
+def validate_pinned_install_docs(repo_root: Path) -> list[str]:
+    """Verify install commands in README.md and docs/INSTALL.md pin one concrete release tag."""
+    versions, errors = _collect_pinned_install_doc_versions(repo_root)
     if len(versions) > 1:
         errors.append(
             f"Install commands in README.md and docs/INSTALL.md pin conflicting versions: {sorted(versions)!r}"
         )
     return errors
+
+
+def check_pinned_install_docs_lag(
+    repo_root: Path,
+    *,
+    release_tags: Iterable[str] | None = None,
+) -> list[str]:
+    """Return warnings when pinned install docs lag behind the newest semver release tag."""
+    versions, _ = _collect_pinned_install_doc_versions(repo_root)
+    if len(versions) != 1:
+        return []
+    if release_tags is not None:
+        semver_tags, tag_warnings = _parse_semver_tags(release_tags), []
+    else:
+        semver_tags, tag_warnings = _list_repo_semver_tags(repo_root)
+    return tag_warnings + _check_pinned_version_freshness(next(iter(versions)), semver_tags)
 
 
 def validate_marketplace_files(
@@ -767,6 +845,11 @@ def validate_release_workflow(workflow_input: dict[str, Any] | str | Path) -> li
     return errors
 
 
+def _emit_warnings(warnings: Iterable[str]) -> None:
+    for warning in warnings:
+        print(f"WARNING: {warning}", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None, repo_root: Path | None = None) -> int:
     """Validate marketplace files and release workflow contract."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -794,6 +877,8 @@ def main(argv: list[str] | None = None, repo_root: Path | None = None) -> int:
     q_errors = validate_quality_workflow(quality_path) if quality_path.is_file() else ["quality.yaml not found"]
     req_errors = validate_requirements_dev_file(root / "requirements-dev.txt")
     wf_install_errors = validate_all_workflows_install_steps(root)
+
+    _emit_warnings(check_pinned_install_docs_lag(root))
 
     all_errors = mp_errors + wf_errors + q_errors + req_errors + wf_install_errors
     if all_errors:
