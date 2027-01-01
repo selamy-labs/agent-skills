@@ -1361,10 +1361,10 @@ def test_main_cli_warns_without_failing_when_pinned_docs_lag(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    # Arrange: simulate two newer releases beyond the pinned docs version
+    # Arrange: simulate two newer releases beyond any real pinned docs version
     monkeypatch.setattr(
         "tools.validate_marketplace._list_repo_semver_tags",
-        lambda _root: ([("v0.83.2", (0, 83, 2)), ("v0.84.0", (0, 84, 0)), ("v0.84.1", (0, 84, 1))], []),
+        lambda _root: ([("v9998.0.0", (9998, 0, 0)), ("v9999.0.0", (9999, 0, 0))], []),
     )
 
     # Act
@@ -1374,6 +1374,6 @@ def test_main_cli_warns_without_failing_when_pinned_docs_lag(
     captured = capsys.readouterr()
     assert code == 0
     assert "WARNING:" in captured.err
-    assert "lagging 2 release(s) behind newest release v0.84.1" in captured.err
+    assert "lagging 2 release(s) behind newest release v9999.0.0" in captured.err
     assert "ERROR:" not in captured.err
     assert "Validated marketplace files and release workflow successfully." in captured.out
