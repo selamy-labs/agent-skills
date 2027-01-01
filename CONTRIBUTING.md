@@ -45,6 +45,10 @@ rules that materially change the result.
 - **Generated copies:** after adding or editing any `SKILL.md` or root
   `plugin.json` metadata, run `python scripts/sync_generated_copies.py --write`
   so `README.md` and derived manifests stay identical to their sources.
+- **Pinned install docs:** after a release tag is published or when
+  `tools/validate_marketplace.py` warns that the install docs lag behind the
+  newest tag, run `python scripts/semantic_release.py --update-docs vX.Y.Z`
+  and open a pull request updating `README.md` and `docs/INSTALL.md`.
 - **No runtime self-modification:** skills are pinned and installed outside
   running agent sessions; a running agent never installs or modifies its own
   skills.

@@ -1033,9 +1033,8 @@ def _check_verify_job_permissions(job: dict[str, Any], errors: list[str]) -> Non
 
 def _check_release_job_permissions(job: dict[str, Any], errors: list[str]) -> None:
     perms = job.get("permissions")
-    expected_perms = {"contents": "write", "pull-requests": "write"}
-    if perms != expected_perms:
-        errors.append(f"job 'release' permissions must be {expected_perms!r}, got: {perms!r}")
+    if perms != {"contents": "write"}:
+        errors.append(f"job 'release' permissions must be {{'contents': 'write'}}, got: {perms!r}")
     runs_on = job.get("runs-on")
     if runs_on != "ubuntu-latest":
         errors.append(f"job 'release' runs-on must be 'ubuntu-latest', got: {runs_on!r}")

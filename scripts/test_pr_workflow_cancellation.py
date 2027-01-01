@@ -14,7 +14,7 @@ from typing import Any
 
 import yaml
 
-from tools.validate_marketplace import CANONICAL_BUNDLE_CMD, CANONICAL_DOCS_PR_CMD, CANONICAL_VERIFY_BUNDLE_CMD
+from tools.validate_marketplace import CANONICAL_BUNDLE_CMD, CANONICAL_VERIFY_BUNDLE_CMD
 from tools.validate_skills import (
     is_coverage_check_tokens,
     validate_all_workflows_install_steps,
@@ -1109,26 +1109,15 @@ def _validate_release_publish_step_5_release(s5: Any) -> None:
     assert s5.get("env") == {"GH_TOKEN": "${{ github.token }}"}, "release job step 5 env must be exactly GH_TOKEN"
 
 
-def _validate_release_publish_step_6_docs_pr(s6: Any) -> None:
-    assert isinstance(s6, dict), "release job step 6 must be mapping"
-    assert s6.get("name") == "Update pinned install docs PR", "release job step 6 must be Update pinned install docs PR"
-    assert s6.get("if") == "steps.plan.outputs.release_needed == 'true'", "release job step 6 must check release_needed"
-    assert str(s6.get("run", "")).strip() == CANONICAL_DOCS_PR_CMD, (
-        "release job step 6 must run canonical semantic_release.py --open-docs-pr"
-    )
-    assert s6.get("env") == {"GH_TOKEN": "${{ github.token }}"}, "release job step 6 env must be exactly GH_TOKEN"
-
-
 def _validate_release_publish_steps(release_steps: list[Any]) -> None:
     assert isinstance(release_steps, list), "release job steps must be a list"
-    assert len(release_steps) == 7, f"release job must have exactly 7 canonical steps, got {len(release_steps)}"
+    assert len(release_steps) == 6, f"release job must have exactly 6 canonical steps, got {len(release_steps)}"
     _validate_release_publish_step_0(release_steps[0])
     _validate_release_publish_step_1(release_steps[1])
     _validate_release_publish_step_2(release_steps[2])
     _validate_release_publish_step_3_bundle(release_steps[3])
     _validate_release_publish_step_4_tag(release_steps[4])
     _validate_release_publish_step_5_release(release_steps[5])
-    _validate_release_publish_step_6_docs_pr(release_steps[6])
 
 
 def _validate_release_publish_job(release: dict[str, Any]) -> None:
@@ -1144,9 +1133,8 @@ def _validate_release_publish_job(release: dict[str, Any]) -> None:
     assert "permissions" in release, "release job must declare permissions"
     release_perms = release["permissions"]
     assert isinstance(release_perms, dict), "release job must declare permissions mapping"
-    expected_release_perms = {"contents": "write", "pull-requests": "write"}
-    assert release_perms == expected_release_perms, (
-        f"release job permissions must be exactly {expected_release_perms!r}, got {release_perms!r}"
+    assert release_perms == {"contents": "write"}, (
+        f"release job permissions must be exactly {{'contents': 'write'}}, got {release_perms!r}"
     )
     assert release.get("runs-on") == "ubuntu-latest", "release job runs-on must be ubuntu-latest"
     assert "container" not in release, "release job must not declare container"
@@ -1317,11 +1305,11 @@ def _test_mutants_release_publish_permissions(release_path: Path) -> None:
     from tools.validate_marketplace import validate_release_workflow as vm_rel_val
 
     bad_release_scopes = [
-        {"contents": "write"},
-        {"contents": "write", "pull-requests": "write", "actions": "write"},
-        {"contents": "write", "pull-requests": "write", "id-token": "write"},
-        {"contents": "write", "pull-requests": "write", "issues": "write"},
-        {"contents": "write", "pull-requests": "write", "packages": "write"},
+        {"contents": "write", "actions": "write"},
+        {"contents": "write", "id-token": "write"},
+        {"contents": "write", "issues": "write"},
+        {"contents": "write", "pull-requests": "write"},
+        {"contents": "write", "packages": "write"},
         "write-all",
         {"contents": "read"},
     ]
@@ -1370,10 +1358,6 @@ def _test_mutants_release_publish_steps(release_path: Path) -> None:
     doc2 = yaml.safe_load(release_path.read_text(encoding="utf-8"))
     doc2["jobs"]["release"]["steps"][5]["run"] = "gh release create evil"
     _assert_release_wf_mutant_fails(doc2, "modified release cmd")
-
-    doc3 = yaml.safe_load(release_path.read_text(encoding="utf-8"))
-    doc3["jobs"]["release"]["steps"][6]["run"] = "python scripts/semantic_release.py --evil"
-    _assert_release_wf_mutant_fails(doc3, "modified docs PR cmd")
 
 
 def _test_mutants_release_actions_and_inputs(release_path: Path) -> None:

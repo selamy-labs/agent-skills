@@ -1,19 +1,14 @@
-"""Tests for automated pinned install doc updates in scripts/semantic_release.py."""
+"""Tests for pinned install doc updates in scripts/semantic_release.py."""
 
 from __future__ import annotations
 
-import json
-import os
 import random
-import stat
-import subprocess
 from pathlib import Path
 
 import pytest
 
 from scripts import semantic_release as release
-from scripts import validate_pr_title
-from tools.validate_marketplace import validate_pinned_install_docs
+from tools.validate_marketplace import check_pinned_install_docs_lag, validate_pinned_install_docs
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -140,143 +135,34 @@ def test_update_pinned_install_docs_property_idempotent_and_validator_clean(tmp_
 
         (tmp_path / "README.md").write_text(readme_a, encoding="utf-8")
         (tmp_path / "docs" / "INSTALL.md").write_text(install_a, encoding="utf-8")
-        assert validate_pinned_install_docs(tmp_path, release_tags=[tag_a]) == []
+        assert validate_pinned_install_docs(tmp_path) == []
+        assert check_pinned_install_docs_lag(tmp_path, release_tags=[tag_a]) == []
 
 
-def _write_fake_gh(bin_dir: Path, log_path: Path, existing_prs: list[dict[str, int]]) -> None:
-    bin_dir.mkdir(parents=True, exist_ok=True)
-    gh_path = bin_dir / "gh"
-    gh_path.write_text(
-        "#!/usr/bin/env python3\n"
-        "import json, sys\n"
-        f"log_path = {str(log_path)!r}\n"
-        f"existing = {json.dumps(existing_prs)}\n"
-        "args = sys.argv[1:]\n"
-        "with open(log_path, 'a', encoding='utf-8') as fh:\n"
-        "    fh.write(json.dumps(args) + '\\n')\n"
-        "if args[:2] == ['pr', 'list']:\n"
-        "    print(json.dumps(existing))\n",
-        encoding="utf-8",
-    )
-    gh_path.chmod(gh_path.stat().st_mode | stat.S_IXUSR)
-
-
-def _seed_release_repo(tmp_path: Path, initial_doc_tag: str = "v0.83.1") -> tuple[Path, Path]:
-    remote = tmp_path / "remote.git"
-    work = tmp_path / "work"
-    subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True)
-    subprocess.run(["git", "clone", "-q", str(remote), str(work)], check=True)
-    subprocess.run(["git", "checkout", "-q", "-b", "main"], cwd=work, check=True)
-    subprocess.run(["git", "config", "user.name", "Seed"], cwd=work, check=True)
-    subprocess.run(["git", "config", "user.email", "seed@example.com"], cwd=work, check=True)
-
-    (work / "docs").mkdir()
-    (work / "README.md").write_text(
+def test_cli_update_docs_updates_readme_and_install_in_place(tmp_path: Path) -> None:
+    # Arrange
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "README.md").write_text(
         release.update_pinned_install_doc_text(
             "README.md",
             (REPO_ROOT / "README.md").read_text(encoding="utf-8"),
-            initial_doc_tag,
+            "v0.83.1",
         ),
         encoding="utf-8",
     )
-    (work / "docs" / "INSTALL.md").write_text(
+    (tmp_path / "docs" / "INSTALL.md").write_text(
         release.update_pinned_install_doc_text(
             "docs/INSTALL.md",
             (REPO_ROOT / "docs" / "INSTALL.md").read_text(encoding="utf-8"),
-            initial_doc_tag,
+            "v0.83.1",
         ),
         encoding="utf-8",
     )
-    (work / "plugin.json").write_text('{"version": "0.0.0-dev"}\n', encoding="utf-8")
-    subprocess.run(["git", "add", "."], cwd=work, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "chore: initial"], cwd=work, check=True)
-    subprocess.run(["git", "push", "-q", "-u", "origin", "main"], cwd=work, check=True)
-
-    # Simulate the detached stamped release commit present at step 6 of release.yaml
-    subprocess.run(["git", "checkout", "-q", "--detach", "HEAD"], cwd=work, check=True)
-    (work / "plugin.json").write_text('{"version": "0.83.3"}\n', encoding="utf-8")
-    subprocess.run(["git", "add", "plugin.json"], cwd=work, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "chore(release): stamp v0.83.3"], cwd=work, check=True)
-    return remote, work
-
-
-def test_open_docs_update_pr_creates_clean_pr_from_origin_main(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # Arrange
-    remote, work = _seed_release_repo(tmp_path, initial_doc_tag="v0.83.1")
-    gh_log = tmp_path / "gh.jsonl"
-    fake_bin = tmp_path / "bin"
-    _write_fake_gh(fake_bin, gh_log, existing_prs=[])
-    monkeypatch.setenv("PATH", f"{fake_bin}{os.pathsep}{os.environ['PATH']}")
 
     # Act
-    rc = release.open_docs_update_pr("v0.83.3", repo_root=work)
+    rc = release.main(["--update-docs", "v0.84.0", "--repo-root", str(tmp_path)])
 
     # Assert
     assert rc == 0
-    calls = [json.loads(line) for line in gh_log.read_text(encoding="utf-8").splitlines()]
-    assert calls[0][:2] == ["pr", "list"]
-    assert calls[1][:2] == ["pr", "create"]
-
-    # Verify pushed branch has ONLY README.md and docs/INSTALL.md changed and keeps plugin.json at 0.0.0-dev
-    branch_plugin = subprocess.check_output(
-        ["git", f"--git-dir={remote}", "show", f"{release.DEFAULT_DOCS_PR_BRANCH}:plugin.json"],
-        text=True,
-    )
-    assert '"0.0.0-dev"' in branch_plugin
-    changed_files = subprocess.check_output(
-        ["git", f"--git-dir={remote}", "diff", "--name-only", f"main..{release.DEFAULT_DOCS_PR_BRANCH}"],
-        text=True,
-    ).splitlines()
-    assert sorted(changed_files) == ["README.md", "docs/INSTALL.md"]
-
-    # Verify commit message passes PR title validation and does NOT trigger another semantic release
-    commit_subject = subprocess.check_output(
-        ["git", f"--git-dir={remote}", "log", "-1", "--format=%s", release.DEFAULT_DOCS_PR_BRANCH],
-        text=True,
-    ).strip()
-    assert commit_subject == "chore(docs): pin install commands to v0.83.3"
-    assert validate_pr_title.validate(commit_subject) == []
-    assert release.bump_for([release.Commit("abc1234", commit_subject, "")], has_existing_tag=True) is None
-
-
-def test_open_docs_update_pr_edits_existing_open_pr(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # Arrange
-    _, work = _seed_release_repo(tmp_path, initial_doc_tag="v0.83.1")
-    gh_log = tmp_path / "gh.jsonl"
-    fake_bin = tmp_path / "bin"
-    _write_fake_gh(fake_bin, gh_log, existing_prs=[{"number": 210}])
-    monkeypatch.setenv("PATH", f"{fake_bin}{os.pathsep}{os.environ['PATH']}")
-
-    # Act
-    rc = release.open_docs_update_pr("v0.83.3", repo_root=work)
-
-    # Assert
-    assert rc == 0
-    calls = [json.loads(line) for line in gh_log.read_text(encoding="utf-8").splitlines()]
-    assert calls[0][:2] == ["pr", "list"]
-    assert calls[1][:3] == ["pr", "edit", "210"]
-
-
-def test_open_docs_update_pr_skips_when_main_is_already_at_or_ahead_of_tag(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # Arrange
-    _, work = _seed_release_repo(tmp_path, initial_doc_tag="v0.83.3")
-    gh_log = tmp_path / "gh.jsonl"
-    fake_bin = tmp_path / "bin"
-    _write_fake_gh(fake_bin, gh_log, existing_prs=[])
-    monkeypatch.setenv("PATH", f"{fake_bin}{os.pathsep}{os.environ['PATH']}")
-
-    # Act
-    rc = release.open_docs_update_pr("v0.83.2", repo_root=work)
-
-    # Assert
-    assert rc == 0
-    assert not gh_log.exists()
+    assert validate_pinned_install_docs(tmp_path) == []
+    assert check_pinned_install_docs_lag(tmp_path, release_tags=["v0.84.0"]) == []

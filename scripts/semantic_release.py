@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import subprocess
@@ -19,13 +18,11 @@ from tools.release_gate import evaluate_check_runs, verify_exact_commit_gate
 
 __all__ = [
     "Commit",
-    "DEFAULT_DOCS_PR_BRANCH",
     "PINNED_INSTALL_DOC_PATHS",
     "evaluate_check_runs",
     "verify_exact_commit_gate",
     "bump_for",
     "next_version",
-    "open_docs_update_pr",
     "release_notes",
     "update_pinned_install_doc_text",
     "update_pinned_install_docs",
@@ -36,9 +33,6 @@ HEADER_RE = re.compile(r"^(?P<type>[a-z]+)(?:\([^)]+\))?(?P<breaking>!)?:")
 
 INITIAL_VERSION = (0, 1, 0)
 PINNED_INSTALL_DOC_PATHS: tuple[str, ...] = ("README.md", "docs/INSTALL.md")
-DEFAULT_DOCS_PR_BRANCH = "chore/pin-install-docs"
-BOT_GIT_NAME = "github-actions[bot]"
-BOT_GIT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
 
 _COMMON_INSTALL_PIN_PATTERNS: tuple[tuple[re.Pattern[str], bool], ...] = (
     (re.compile(r"(selamy-labs/agent-skills[#@])v(\d+\.\d+\.\d+)"), True),
@@ -206,25 +200,6 @@ def update_pinned_install_doc_text(rel_path: str, text: str, tag: str) -> str:
     return updated
 
 
-def _extract_pinned_versions_from_text(rel_path: str, text: str) -> set[tuple[int, int, int]]:
-    versions: set[tuple[int, int, int]] = set()
-    for pattern, _ in _doc_patterns_for(rel_path):
-        for match in pattern.finditer(text):
-            parsed = parse_version(f"v{match.group(2)}")
-            if parsed is not None:
-                versions.add(parsed)
-    return versions
-
-
-def _extract_pinned_versions(repo_root: Path) -> set[tuple[int, int, int]]:
-    versions: set[tuple[int, int, int]] = set()
-    for rel_path in PINNED_INSTALL_DOC_PATHS:
-        doc_path = repo_root / rel_path
-        if doc_path.is_file():
-            versions.update(_extract_pinned_versions_from_text(rel_path, doc_path.read_text(encoding="utf-8")))
-    return versions
-
-
 def update_pinned_install_docs(repo_root: Path, tag: str) -> list[Path]:
     """Update pinned release tags in README.md and docs/INSTALL.md in place."""
     if parse_version(tag) is None:
@@ -240,72 +215,6 @@ def update_pinned_install_docs(repo_root: Path, tag: str) -> list[Path]:
     return changed
 
 
-def _run_cmd(args: list[str], *, cwd: Path, check: bool = True) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(args, cwd=cwd, text=True, capture_output=True, check=check)
-
-
-def _upsert_docs_pr(repo_root: Path, *, tag: str, base_branch: str, branch: str) -> None:
-    title = f"chore(docs): pin install commands to {tag}"
-    body = (
-        f"Automated update of pinned install release tags in `README.md` and `docs/INSTALL.md` for release `{tag}`.\n\n"
-        "Untagged commits on `main` keep `0.0.0-dev` in `plugin.json`, `apm.yml`, and "
-        "`.claude-plugin/marketplace.json`.\n"
-    )
-    existing = _run_cmd(
-        ["gh", "pr", "list", "--base", base_branch, "--head", branch, "--state", "open", "--json", "number"],
-        cwd=repo_root,
-    )
-    prs = json.loads(existing.stdout or "[]")
-    if prs:
-        pr_number = str(prs[0]["number"])
-        _run_cmd(["gh", "pr", "edit", pr_number, "--title", title, "--body", body], cwd=repo_root)
-        return
-    _run_cmd(
-        ["gh", "pr", "create", "--base", base_branch, "--head", branch, "--title", title, "--body", body],
-        cwd=repo_root,
-    )
-
-
-def open_docs_update_pr(
-    tag: str,
-    *,
-    repo_root: Path | None = None,
-    base_branch: str = "main",
-    branch: str = DEFAULT_DOCS_PR_BRANCH,
-) -> int:
-    """Create or update a pull request pinning README.md and docs/INSTALL.md to ``tag``."""
-    target_version = parse_version(tag)
-    if target_version is None:
-        raise ValueError(f"Expected semver release tag vX.Y.Z, got {tag!r}")
-
-    root = repo_root or Path(__file__).resolve().parents[1]
-    _run_cmd(["git", "fetch", "origin", base_branch], cwd=root)
-    _run_cmd(["git", "checkout", "-B", branch, f"origin/{base_branch}"], cwd=root)
-
-    existing_versions = _extract_pinned_versions(root)
-    if len(existing_versions) == 1 and next(iter(existing_versions)) >= target_version:
-        print(f"pinned install docs already at or ahead of {tag}; skipping PR", file=sys.stderr)
-        return 0
-
-    changed = update_pinned_install_docs(root, tag)
-    if not changed:
-        print(f"pinned install docs already match {tag}; skipping PR", file=sys.stderr)
-        return 0
-
-    _run_cmd(["git", "config", "user.name", BOT_GIT_NAME], cwd=root)
-    _run_cmd(["git", "config", "user.email", BOT_GIT_EMAIL], cwd=root)
-    _run_cmd(["git", "add", "--", *PINNED_INSTALL_DOC_PATHS], cwd=root)
-    diff_check = _run_cmd(["git", "diff", "--cached", "--quiet"], cwd=root, check=False)
-    if diff_check.returncode == 0:
-        return 0
-
-    _run_cmd(["git", "commit", "-m", f"chore(docs): pin install commands to {tag}"], cwd=root)
-    _run_cmd(["git", "push", "--force", "origin", f"HEAD:refs/heads/{branch}"], cwd=root)
-    _upsert_docs_pr(root, tag=tag, base_branch=base_branch, branch=branch)
-    print(f"updated docs PR on {branch} for {tag}", file=sys.stderr)
-    return 0
-
-
 def _build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     parser.add_argument("--notes-file", default="release-notes.md")
@@ -314,9 +223,6 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--sha", default=os.environ.get("GITHUB_SHA", "HEAD"))
     parser.add_argument("--update-docs", metavar="TAG", default=None, help="Update pinned install docs to TAG in place")
-    parser.add_argument(
-        "--open-docs-pr", metavar="TAG", default=None, help="Open or update the docs pin PR against main for TAG"
-    )
     parser.add_argument("--repo-root", type=Path, default=None, help="Repository root for doc update commands")
     return parser
 
@@ -367,9 +273,6 @@ def main(argv: list[str] | None = None) -> int:
         changed = update_pinned_install_docs(root, args.update_docs)
         print(f"updated {len(changed)} install doc file(s) to {args.update_docs}", file=sys.stderr)
         return 0
-
-    if args.open_docs_pr is not None:
-        return open_docs_update_pr(args.open_docs_pr, repo_root=args.repo_root)
 
     return _plan_release(args)
 
