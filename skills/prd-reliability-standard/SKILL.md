@@ -38,6 +38,8 @@ terms:
    or tiering rules so recovered transients do not page while persistent
    failures are never silent.
 
+For tiny projects, one plain sentence per point is enough.
+
 ## Design Point-by-Point Traceability
 
 Each technical design or implementation plan must answer **every** PRD
