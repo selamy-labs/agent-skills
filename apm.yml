@@ -1,5 +1,5 @@
 name: selamy-agent-skills
-version: 0.0.0-dev
+version: 0.84.0
 description: Reusable public SKILL.md workflows for AI coding and operations agents.
 author: Selamy Labs
 license: MIT
